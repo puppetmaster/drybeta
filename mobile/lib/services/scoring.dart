@@ -17,6 +17,8 @@ class CCSResult {
     required this.limitingFactor,
     required this.summaryMessage,
     required this.evaluatedAt,
+    this.dryAt,
+    this.hoursToDry = 0,
   });
 
   final double ccs;
@@ -29,6 +31,28 @@ class CCSResult {
   final String limitingFactor;
   final String summaryMessage;
   final DateTime evaluatedAt;
+
+  /// Heure estimée où le rocher sera sec ; null s'il ne l'est pas avant la fin
+  /// des prévisions.
+  final DateTime? dryAt;
+
+  /// Heures d'attente avant un rocher sec (0 : déjà sec) ; null si inconnu.
+  final double? hoursToDry;
+}
+
+/// État de séchage du rocher à une heure donnée.
+class DryingState {
+  const DryingState({required this.waterMm, this.dryAt, this.hoursToDry});
+
+  /// Rien dans les données : rocher supposé sec.
+  static const DryingState dry = DryingState(waterMm: 0, hoursToDry: 0);
+
+  final double waterMm;
+  final DateTime? dryAt;
+  final double? hoursToDry;
+
+  /// Une heure de tolérance : la prévision n'est pas plus précise.
+  bool get isWet => hoursToDry == null || hoursToDry! > 1;
 }
 
 class DailyForecastResult {
@@ -68,6 +92,18 @@ class ScoringService {
   static const double _maxRockTemperatureDelta = 10.0;
   static const int _thermalMemoryHours = 4;
   static const double _thermalHalfLifeHours = 2.0;
+
+  // Premier réglage, à confronter à ce qu'on constate en falaise.
+  static const double _rainThresholdMm = 0.1;
+  static const double _soakedMm = 20; // au-delà, l'eau ruisselle
+  static const double _dryMm = 0.1; // eau restante : rocher sec
+  static const double _shadeDryingShare = 0.4; // séchage sans soleil
+  static const double _fullSunRadiation = 200; // W/m² : séchage entier
+  static const double _dryingTimeConstantHours = 8;
+  static const double _worstCriterionMargin = 2;
+  static const double _wetCap = 4;
+  static const double _soakedCap = 2;
+  static const double _longDryingHours = 4;
 
   ScoringService({SolarCalculator? solarCalculator, DateTime Function()? now})
     : _solarCalculator = solarCalculator ?? const SolarCalculator(),
@@ -112,31 +148,77 @@ class ScoringService {
     );
   }
 
-  double computeRDI(WeatherData w, Site site) {
-    if (w.currentPrecipitation > 0.1) {
+  /// Suit l'eau restée sur le rocher, heure par heure : la pluie s'ajoute,
+  /// l'évaporation (roche, inclinaison, orientation, air, vent, soleil) retire.
+  List<DryingState> dryingTimeline(List<HourlyWeather> hourly, Site site) {
+    final siteFactor =
+        kOrientation(site.primaryAzimuth) *
+        kInclination(site.wallAngle) /
+        (_rockFactors[site.rockType] ?? 1.0);
+
+    var remaining = 0.0;
+    final water = <double>[
+      for (final hour in hourly)
+        remaining = math.max(
+          0,
+          math.min(_soakedMm, remaining + hour.precipitation) -
+              _hourlyEvaporation(hour) * siteFactor,
+        ),
+    ];
+
+    DateTime? dryAt;
+    final states = List<DryingState>.filled(hourly.length, DryingState.dry);
+    for (var i = hourly.length - 1; i >= 0; i--) {
+      if (water[i] <= _dryMm) {
+        dryAt = hourly[i].time;
+      }
+      states[i] = DryingState(
+        waterMm: water[i],
+        dryAt: dryAt,
+        hoursToDry: dryAt == null
+            ? null
+            : dryAt.difference(hourly[i].time).inMinutes / 60,
+      );
+    }
+    return states;
+  }
+
+  DryingState dryingAt(WeatherData w, Site site, DateTime date) {
+    return _stateAt(w.hourly, dryingTimeline(w.hourly, site), date);
+  }
+
+  DryingState _stateAt(
+    List<HourlyWeather> hourly,
+    List<DryingState> timeline,
+    DateTime date,
+  ) {
+    final index = hourly.lastIndexWhere((item) => !item.time.isAfter(date));
+    return index < 0 ? DryingState.dry : timeline[index];
+  }
+
+  double _hourlyEvaporation(HourlyWeather hour) {
+    final sun = (hour.directRadiation / _fullSunRadiation).clamp(0.0, 1.0);
+    return evaporationRate(
+          hour.temperature,
+          dewPoint(hour.temperature, hour.humidity),
+          hour.windSpeed,
+        ) *
+        (_shadeDryingShare + (1 - _shadeDryingShare) * sun);
+  }
+
+  double computeRDI(WeatherData w, Site site, {DateTime? date}) {
+    return _scoreDryness(w, dryingAt(w, site, date ?? _now()));
+  }
+
+  double _scoreDryness(WeatherData w, DryingState drying) {
+    final hours = drying.hoursToDry;
+    if (_isRaining(w) || hours == null) {
       return 0;
     }
-
-    final pEff = w.precipitation24h * 0.7 + w.precipitation48h * 0.3;
-    if (pEff <= 0) {
-      return 10;
-    }
-
-    final rockFactor = _rockFactors[site.rockType] ?? 1.0;
-    final inclinationFactor = kInclination(site.wallAngle);
-    final orientationFactor = kOrientation(site.primaryAzimuth);
-    final dewPointValue = dewPoint(w.temperature, w.humidity);
-    final evaporation = evaporationRate(
-      w.temperature,
-      dewPointValue,
-      w.windSpeed,
-    );
-    final dryingTime =
-        (pEff * rockFactor * (1 / inclinationFactor)) /
-        (orientationFactor * evaporation);
-
-    return _clampScore(10 * math.exp(-dryingTime / 8.0));
+    return _clampScore(10 * math.exp(-hours / _dryingTimeConstantHours));
   }
+
+  bool _isRaining(WeatherData w) => w.currentPrecipitation > _rainThresholdMm;
 
   double wallSunExposureFactor(Site site, DateTime date) {
     final position = _solarCalculator.solarPosition(
@@ -183,16 +265,30 @@ class ScoringService {
         .toDouble();
     final coolingDelta = _estimatedCoolingDelta(weather, effectiveRadiation);
 
-    return (weather.temperature + heatingDelta - coolingDelta)
-        .clamp(
-          weather.temperature - 3.0,
-          weather.temperature + _maxRockTemperatureDelta,
-        )
-        .toDouble();
+    // Le rocher suit l'air avec quelques heures de retard.
+    return _thermalInertiaAdjusted(
+          weather,
+          date,
+          (sample) => sample.temperature,
+        ) +
+        heatingDelta -
+        coolingDelta;
+  }
+
+  /// La vapeur d'eau se dépose quand le rocher est plus froid que le point de
+  /// rosée ; un air humide seul ne suffit pas.
+  bool hasCondensation(WeatherData w, Site site, DateTime date) {
+    return estimateRockTemperature(w, site, date) <=
+        dewPoint(w.temperature, w.humidity);
   }
 
   double effectiveWallRadiation(WeatherData weather, Site site, DateTime date) {
-    return _thermalInertiaAdjustedRadiation(weather, site, date);
+    return _thermalInertiaAdjusted(
+      weather,
+      date,
+      (sample) =>
+          sample.directRadiation * wallSunExposureFactor(site, sample.time),
+    );
   }
 
   double scoreFrictionTemp(double rockTemp) {
@@ -207,7 +303,7 @@ class ScoringService {
   }
 
   double computeFI(WeatherData w, Site site, {DateTime? date}) {
-    if (w.currentPrecipitation > 0.1) {
+    if (_isRaining(w)) {
       return 0.5;
     }
 
@@ -216,9 +312,8 @@ class ScoringService {
       estimateRockTemperature(w, site, evaluationDate),
     );
     var humidityScore = scoreFrictionHumidity(w.humidity);
-    final dewPointValue = dewPoint(w.temperature, w.humidity);
 
-    if (w.temperature - dewPointValue < 3) {
+    if (hasCondensation(w, site, evaluationDate)) {
       tempScore = math.min(tempScore, 2);
       humidityScore = math.min(humidityScore, 2);
     }
@@ -331,6 +426,15 @@ class ScoringService {
   }
 
   CCSResult compute(WeatherData w, Site site, DateTime date) {
+    return _compute(w, site, date, dryingAt(w, site, date));
+  }
+
+  CCSResult _compute(
+    WeatherData w,
+    Site site,
+    DateTime date,
+    DryingState drying,
+  ) {
     final sunHours = _solarCalculator.wallSunHours(
       site.primaryAzimuth,
       site.latitude,
@@ -338,7 +442,7 @@ class ScoringService {
       date,
     );
 
-    final rdi = computeRDI(w, site);
+    final rdi = _scoreDryness(w, drying);
     final fi = computeFI(w, site, date: date);
     final ci = computeCI(w, site, sunHours);
     final si = computeSI(w);
@@ -356,16 +460,29 @@ class ScoringService {
         limitingFactor: 'orage',
         summaryMessage: '⛔ ORAGE DÉTECTÉ — Ne pas grimper',
         evaluatedAt: date,
+        dryAt: drying.dryAt,
+        hoursToDry: drying.hoursToDry,
       );
     }
 
     var ccs = rdi * 0.35 + fi * 0.30 + ci * 0.20 + si * 0.15;
-    var rating = ratingFromScore(ccs);
+    // Une moyenne rattraperait un critère rédhibitoire : il plafonne la note.
+    ccs = math.min(
+      ccs,
+      <double>[rdi, fi, ci, si].reduce(math.min) + _worstCriterionMargin,
+    );
 
-    if (w.currentPrecipitation > 0.1) {
+    final isRaining = _isRaining(w);
+    final isWet = isRaining || drying.isWet;
+    if (isRaining) {
       ccs = math.max(0, ccs - 4.0);
-      rating = 'wet';
     }
+    if (isWet) {
+      final hours = drying.hoursToDry;
+      final isLong = isRaining || hours == null || hours > _longDryingHours;
+      ccs = math.min(ccs, isLong ? _soakedCap : _wetCap);
+    }
+    final rating = isWet ? 'wet' : ratingFromScore(ccs);
 
     final normalizedCcs = _clampScore(ccs);
     final daytimeFactor = _daytimeFactor(date);
@@ -386,35 +503,38 @@ class ScoringService {
       summaryMessage: _summaryMessage(
         rating: rating,
         limitingFactor: limitingFactor,
-        currentPrecipitation: w.currentPrecipitation,
+        isRaining: isRaining,
+        drying: drying,
+        date: date,
       ),
       evaluatedAt: date,
+      dryAt: drying.dryAt,
+      hoursToDry: drying.hoursToDry,
     );
   }
 
   List<CCSResult> computeHourly(WeatherData w, Site site) {
-    return w.hourly.map((hour) {
+    final drying = dryingTimeline(w.hourly, site);
+    return List<CCSResult>.generate(w.hourly.length, (index) {
+      final hour = w.hourly[index];
       final hourlyWeather = WeatherData(
         temperature: hour.temperature,
         humidity: hour.humidity,
         precipitation24h: _sumHistoricalPrecipitation(w.hourly, hour.time, 24),
-        precipitation48h:
-            _sumHistoricalPrecipitation(w.hourly, hour.time, 48) -
-            _sumHistoricalPrecipitation(w.hourly, hour.time, 24),
         currentPrecipitation: hour.precipitation,
         uvIndex: hour.uvIndex,
         windSpeed: hour.windSpeed,
         directRadiation: hour.directRadiation,
         precipitationProbability: hour.precipitationProbability,
-        thunderstormProbability: hour.thunderstormProbability,
+        weatherCode: hour.weatherCode,
         tempMax: _dailyExtremesForDate(w.daily, hour.time).tempMax,
         tempMin: _dailyExtremesForDate(w.daily, hour.time).tempMin,
         daily: w.daily,
         hourly: w.hourly,
       );
 
-      return compute(hourlyWeather, site, hour.time);
-    }).toList();
+      return _compute(hourlyWeather, site, hour.time, drying[index]);
+    });
   }
 
   /// Retourne le meilleur score CCS par jour sur [days] jours à partir d'aujourd'hui.
@@ -427,16 +547,16 @@ class ScoringService {
     final now = _now();
     final today = DateTime(now.year, now.month, now.day);
     final results = <DailyForecastResult>[];
+    final drying = dryingTimeline(w.hourly, site);
 
     for (var d = 0; d < days; d++) {
       final day = today.add(Duration(days: d));
       final dailyData = _dailyExtremesForDate(w.daily, day);
 
-      double bestCCS = 0;
-      String bestRating = 'poor';
+      CCSResult? best;
       double bestWindSpeed = 0;
       double bestUvIndex = 0;
-      bool thunderstormRisk = false;
+      final thunderstormRisk = _hasThunderstormOnDay(w, day, now);
 
       for (final targetHour in const [10, 12, 14, 16]) {
         final sampleTime = DateTime(day.year, day.month, day.day, targetHour);
@@ -451,10 +571,6 @@ class ScoringService {
 
         if (hourlyPoint == null) continue;
 
-        if (hourlyPoint.thunderstormProbability > 30) {
-          thunderstormRisk = true;
-        }
-
         final hourWeather = WeatherData(
           temperature: hourlyPoint.temperature,
           humidity: hourlyPoint.humidity,
@@ -463,40 +579,36 @@ class ScoringService {
             sampleTime,
             24,
           ),
-          precipitation48h:
-              _sumHistoricalPrecipitation(w.hourly, sampleTime, 48) -
-              _sumHistoricalPrecipitation(w.hourly, sampleTime, 24),
           currentPrecipitation: hourlyPoint.precipitation,
           uvIndex: hourlyPoint.uvIndex,
           windSpeed: hourlyPoint.windSpeed,
           directRadiation: hourlyPoint.directRadiation,
           precipitationProbability: hourlyPoint.precipitationProbability,
-          thunderstormProbability: hourlyPoint.thunderstormProbability,
+          weatherCode: hourlyPoint.weatherCode,
           tempMax: dailyData.tempMax,
           tempMin: dailyData.tempMin,
           daily: w.daily,
           hourly: w.hourly,
         );
 
-        final result = compute(hourWeather, site, sampleTime);
-        if (result.ccs > bestCCS) {
-          bestCCS = result.ccs;
-          bestRating = result.rating;
+        final result = _compute(
+          hourWeather,
+          site,
+          sampleTime,
+          _stateAt(w.hourly, drying, sampleTime),
+        );
+        if (best == null || result.ccs > best.ccs) {
+          best = result;
           bestWindSpeed = hourlyPoint.windSpeed;
           bestUvIndex = hourlyPoint.uvIndex;
         }
       }
 
-      if (thunderstormRisk) {
-        bestCCS = 0;
-        bestRating = 'dangerous';
-      }
-
       results.add(
         DailyForecastResult(
           date: day,
-          ccs: bestCCS,
-          rating: bestRating,
+          ccs: thunderstormRisk ? 0 : best?.ccs ?? 0,
+          rating: thunderstormRisk ? 'dangerous' : best?.rating ?? 'poor',
           precipProbMax: dailyData.precipitationProbabilityMax,
           tempMax: dailyData.tempMax,
           tempMin: dailyData.tempMin,
@@ -519,10 +631,22 @@ class ScoringService {
       (item) =>
           !item.time.isBefore(start) &&
           !item.time.isAfter(end) &&
-          item.thunderstormProbability > 30,
+          item.isThunderstorm,
     );
 
-    return hourlyRisk || weather.thunderstormProbability > 30;
+    return hourlyRisk || weather.isThunderstorm;
+  }
+
+  /// Orage aux heures de grimpe (7 h – 20 h) de [day], heures passées exclues.
+  bool _hasThunderstormOnDay(WeatherData weather, DateTime day, DateTime now) {
+    final currentHour = DateTime(now.year, now.month, now.day, now.hour);
+    return weather.hourly.any(
+      (item) =>
+          item.isThunderstorm &&
+          _sameDay(item.time, day) &&
+          _daytimeFactor(item.time) == 1.0 &&
+          !item.time.isBefore(currentHour),
+    );
   }
 
   String _limitingFactor({
@@ -541,10 +665,15 @@ class ScoringService {
   String _summaryMessage({
     required String rating,
     required String limitingFactor,
-    required double currentPrecipitation,
+    required bool isRaining,
+    required DryingState drying,
+    required DateTime date,
   }) {
-    if (currentPrecipitation > 0.1) {
+    if (isRaining) {
       return '🌧️ IL PLEUT ACTUELLEMENT : grimpe fortement déconseillée';
+    }
+    if (drying.isWet) {
+      return '💧 Rocher mouillé : ${dryingLabel(drying.dryAt, date)}';
     }
 
     final label = getRatingText(rating);
@@ -552,6 +681,18 @@ class ScoringService {
       return '$label : conditions globalement favorables.';
     }
     return '$label : facteur limitant principal = $limitingFactor.';
+  }
+
+  /// « sec vers 16 h », « sec vers mer. 9, 11 h » ou « pas sec avant … ».
+  String dryingLabel(DateTime? dryAt, DateTime from) {
+    if (dryAt == null) {
+      return 'pas sec avant la fin des prévisions';
+    }
+    if (_sameDay(dryAt, from)) {
+      return 'sec vers ${dryAt.hour} h';
+    }
+    const days = ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'];
+    return 'sec vers ${days[dryAt.weekday - 1]} ${dryAt.day}, ${dryAt.hour} h';
   }
 
   double _sumHistoricalPrecipitation(
@@ -637,10 +778,12 @@ class ScoringService {
     return a.year == b.year && a.month == b.month && a.day == b.day;
   }
 
-  double _thermalInertiaAdjustedRadiation(
+  /// Moyenne de [value] sur les dernières heures, les plus récentes pesant
+  /// davantage : c'est l'inertie thermique du rocher.
+  double _thermalInertiaAdjusted(
     WeatherData weather,
-    Site site,
     DateTime date,
+    double Function(HourlyWeather sample) value,
   ) {
     final reference = DateTime(date.year, date.month, date.day, date.hour);
     final samples = weather.hourly.where((item) {
@@ -673,18 +816,14 @@ class ScoringService {
           precipitation: weather.currentPrecipitation,
           uvIndex: weather.uvIndex,
           precipitationProbability: weather.precipitationProbability,
-          thunderstormProbability: weather.thunderstormProbability,
+          weatherCode: weather.weatherCode,
           windSpeed: weather.windSpeed,
           directRadiation: weather.directRadiation,
         ),
       );
     }
 
-    if (samples.isEmpty) {
-      return weather.directRadiation * wallSunExposureFactor(site, reference);
-    }
-
-    var weightedRadiation = 0.0;
+    var weightedSum = 0.0;
     var totalWeight = 0.0;
 
     for (final sample in samples) {
@@ -694,16 +833,11 @@ class ScoringService {
       }
 
       final weight = math.exp(-math.ln2 * ageHours / _thermalHalfLifeHours);
-      final sunFactor = wallSunExposureFactor(site, sample.time);
-      weightedRadiation += sample.directRadiation * sunFactor * weight;
+      weightedSum += value(sample) * weight;
       totalWeight += weight;
     }
 
-    if (totalWeight <= 0) {
-      return 0;
-    }
-
-    return weightedRadiation / totalWeight;
+    return weightedSum / totalWeight;
   }
 
   double _round1(double value) => (value * 10).roundToDouble() / 10;

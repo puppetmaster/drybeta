@@ -110,7 +110,7 @@ String windExposureLabel(String exposure) {
 }
 
 IconData getWeatherIconFromWeather(WeatherData weather) {
-  if (weather.thunderstormProbability > 30) {
+  if (weather.isThunderstorm) {
     return Icons.thunderstorm;
   }
   if (weather.currentPrecipitation > 0.1) {
@@ -129,7 +129,7 @@ IconData getWeatherIconFromWeather(WeatherData weather) {
 }
 
 String getWeatherLabelFromWeather(WeatherData weather) {
-  if (weather.thunderstormProbability > 30) {
+  if (weather.isThunderstorm) {
     return 'Risque orageux';
   }
   if (weather.currentPrecipitation > 0.1) {

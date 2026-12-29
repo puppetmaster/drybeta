@@ -3,6 +3,10 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+/// Premier code WMO d'orage. Open-Meteo ne renseigne pas
+/// `thunderstorm_probability` en France : on se fie au code météo.
+const int thunderstormWeatherCode = 95;
+
 class HourlyWeather {
   const HourlyWeather({
     required this.time,
@@ -11,9 +15,9 @@ class HourlyWeather {
     required this.precipitation,
     required this.uvIndex,
     required this.precipitationProbability,
-    required this.thunderstormProbability,
     required this.windSpeed,
     required this.directRadiation,
+    this.weatherCode = 0,
   });
 
   final DateTime time;
@@ -22,9 +26,13 @@ class HourlyWeather {
   final double precipitation;
   final double uvIndex;
   final double precipitationProbability;
-  final double thunderstormProbability;
   final double windSpeed;
   final double directRadiation;
+
+  /// Code météo WMO (0 : ciel clair ; 95 et plus : orage).
+  final int weatherCode;
+
+  bool get isThunderstorm => weatherCode >= thunderstormWeatherCode;
 }
 
 class DailyWeather {
@@ -46,13 +54,12 @@ class WeatherData {
     required this.temperature,
     required this.humidity,
     required this.precipitation24h,
-    required this.precipitation48h,
     required this.currentPrecipitation,
     required this.uvIndex,
     required this.windSpeed,
     required this.directRadiation,
     required this.precipitationProbability,
-    required this.thunderstormProbability,
+    this.weatherCode = 0,
     required this.tempMax,
     required this.tempMin,
     required this.daily,
@@ -64,13 +71,11 @@ class WeatherData {
       temperature: 0,
       humidity: 0,
       precipitation24h: 0,
-      precipitation48h: 0,
       currentPrecipitation: 0,
       uvIndex: 0,
       windSpeed: 0,
       directRadiation: 0,
       precipitationProbability: 0,
-      thunderstormProbability: 0,
       tempMax: 0,
       tempMin: 0,
       daily: <DailyWeather>[],
@@ -81,17 +86,18 @@ class WeatherData {
   final double temperature;
   final double humidity;
   final double precipitation24h;
-  final double precipitation48h;
   final double currentPrecipitation;
   final double uvIndex;
   final double windSpeed;
   final double directRadiation;
   final double precipitationProbability;
-  final double thunderstormProbability;
+  final int weatherCode;
   final double tempMax;
   final double tempMin;
   final List<DailyWeather> daily;
   final List<HourlyWeather> hourly;
+
+  bool get isThunderstorm => weatherCode >= thunderstormWeatherCode;
 }
 
 class WeatherFetchException implements Exception {
@@ -122,7 +128,7 @@ class WeatherService {
         'longitude': lon.toString(),
         'hourly':
             'temperature_2m,relative_humidity_2m,precipitation,'
-            'precipitation_probability,thunderstorm_probability,'
+            'precipitation_probability,weather_code,'
             'direct_radiation,wind_speed_10m,uv_index',
         'daily':
             'temperature_2m_max,temperature_2m_min,'
@@ -130,7 +136,8 @@ class WeatherService {
         'current':
             'temperature_2m,relative_humidity_2m,precipitation,'
             'wind_speed_10m,direct_radiation,uv_index',
-        'past_days': '2',
+        // 7 jours : l'eau restée dans le rocher se suit heure par heure.
+        'past_days': '7',
         'forecast_days': '16',
         'timezone': 'Europe/Paris',
       },
@@ -173,10 +180,6 @@ class WeatherService {
           fallback: (item) => item.humidity,
         ),
         precipitation24h: _sumPrecipitation(hourly, 24),
-        precipitation48h:
-            (_sumPrecipitation(hourly, 48) - _sumPrecipitation(hourly, 24))
-                .clamp(0, double.infinity)
-                .toDouble(),
         currentPrecipitation: _getCurrentPrecipitation(hourly, current),
         uvIndex: _currentValue(
           current: current,
@@ -200,12 +203,12 @@ class WeatherService {
           hourly,
           (item) => item.precipitationProbability,
         ),
-        thunderstormProbability: _currentFromHourly(
+        weatherCode: _currentFromHourly(
           hourly,
-          (item) => item.thunderstormProbability,
-        ),
-        tempMax: _firstDailyValue(parsedDaily, (item) => item.tempMax),
-        tempMin: _firstDailyValue(parsedDaily, (item) => item.tempMin),
+          (item) => item.weatherCode.toDouble(),
+        ).toInt(),
+        tempMax: _todayValue(parsedDaily, (item) => item.tempMax),
+        tempMin: _todayValue(parsedDaily, (item) => item.tempMin),
         daily: parsedDaily,
         hourly: hourly,
       );
@@ -240,9 +243,7 @@ class WeatherService {
     final precipitationProbabilities = _asNullableDoubleList(
       hourlyJson['precipitation_probability'],
     );
-    final thunderstormProbabilities = _asNullableDoubleList(
-      hourlyJson['thunderstorm_probability'],
-    );
+    final weatherCodes = _asNullableDoubleList(hourlyJson['weather_code']);
     final directRadiations = _asNullableDoubleList(
       hourlyJson['direct_radiation'],
     );
@@ -256,7 +257,7 @@ class WeatherService {
         precipitation: _valueAt(precipitations, index),
         uvIndex: _valueAt(uvIndexes, index),
         precipitationProbability: _valueAt(precipitationProbabilities, index),
-        thunderstormProbability: _valueAt(thunderstormProbabilities, index),
+        weatherCode: _valueAt(weatherCodes, index).toInt(),
         windSpeed: _valueAt(windSpeeds, index),
         directRadiation: _valueAt(directRadiations, index),
       );
@@ -369,7 +370,7 @@ class WeatherService {
     return _currentFromHourly(hourly, fallback);
   }
 
-  double _firstDailyValue(
+  double _todayValue(
     List<DailyWeather> daily,
     double Function(DailyWeather weather) picker,
   ) {
@@ -377,7 +378,15 @@ class WeatherService {
       return 0;
     }
 
-    return picker(daily.first);
+    // La liste commence par les jours passés.
+    final now = _now();
+    final today = daily.where(
+      (item) =>
+          item.date.year == now.year &&
+          item.date.month == now.month &&
+          item.date.day == now.day,
+    );
+    return picker(today.isEmpty ? daily.first : today.first);
   }
 
   DateTime _truncateToHour(DateTime dateTime) {

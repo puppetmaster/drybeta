@@ -113,7 +113,7 @@ class ConditionsSummary extends StatelessWidget {
               const SizedBox(width: 6),
               _StatCell(
                 icon: '⛈️',
-                value: '${weather.thunderstormProbability.round()}%',
+                value: weather.isThunderstorm ? 'Oui' : 'Non',
                 label: 'Orage',
               ),
               const SizedBox(width: 6),

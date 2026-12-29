@@ -30,6 +30,8 @@ void main() {
     climbingType: const <String>['sport'],
   );
 
+  final limestoneEast = _site();
+
   group('RDI', () {
     test('gres sans pluie recente garde un score eleve', () {
       final weather = _weather(
@@ -45,17 +47,84 @@ void main() {
     });
 
     test('calcaire avec forte pluie recente chute fortement', () {
-      final weather = _weather(
-        temperature: 12,
-        humidity: 80,
-        windSpeed: 6,
-        precipitation24h: 30,
-        precipitation48h: 10,
+      final day = _day(rain: <int, double>{1: 20, 3: 20}, humidity: 80);
+
+      expect(
+        scoring.computeRDI(day, wetLimestone, date: _noon),
+        inInclusiveRange(0, 2),
+      );
+    });
+
+    test('le temps ecoule depuis la pluie compte', () {
+      final recent = _day(rain: <int, double>{1: 8});
+      final old = _day(rain: <int, double>{23: 8});
+
+      expect(scoring.computeRDI(recent, limestoneEast, date: _noon), lessThan(8));
+      expect(scoring.computeRDI(old, limestoneEast, date: _noon), 10);
+    });
+
+    test('une forte pluie d il y a trois jours peut encore compter', () {
+      final day = _day(
+        rain: <int, double>{70: 20},
+        temperature: 2,
+        humidity: 95,
+        windSpeed: 2,
+        directRadiation: 0,
       );
 
-      final score = scoring.computeRDI(weather, wetLimestone);
+      expect(scoring.computeRDI(day, wetLimestone, date: _noon), lessThan(5));
+    });
 
-      expect(score, inInclusiveRange(0, 2));
+    test('sans soleil le rocher seche plus lentement', () {
+      final cloudy = _day(rain: <int, double>{2: 8}, directRadiation: 0);
+      final sunny = _day(rain: <int, double>{2: 8}, directRadiation: 300);
+
+      final slow = scoring.dryingAt(cloudy, limestoneEast, _noon);
+      final fast = scoring.dryingAt(sunny, limestoneEast, _noon);
+
+      expect(slow.hoursToDry!, greaterThan(1.5 * fast.hoursToDry!));
+    });
+
+    test('roche, orientation et inclinaison changent le sechage', () {
+      final day = _day(
+        rain: <int, double>{3: 12},
+        temperature: 5,
+        humidity: 80,
+      );
+      double wait(Site site) => scoring.dryingAt(day, site, _noon).hoursToDry!;
+
+      expect(
+        wait(_site(orientation: 'nord')),
+        greaterThan(1.8 * wait(_site(orientation: 'sud'))),
+      );
+      expect(
+        wait(_site(rockType: 'sandstone')),
+        greaterThan(wait(_site(rockType: 'granite'))),
+      );
+      expect(wait(_site(wallAngle: 60)), greaterThan(wait(_site(wallAngle: 120))));
+    });
+
+    test('estime l heure de sechage', () {
+      final drying = scoring.dryingAt(
+        _day(rain: <int, double>{1: 8}),
+        limestoneEast,
+        _noon,
+      );
+
+      expect(drying.waterMm, greaterThan(0));
+      expect(drying.dryAt!.isAfter(_noon), isTrue);
+      expect(drying.dryAt!.difference(_noon).inHours, lessThan(12));
+    });
+
+    test('pas d heure de sechage si la pluie dure jusqu au bout', () {
+      final drying = scoring.dryingAt(
+        _day(rain: <int, double>{for (var h = -47; h <= 0; h++) h: 5}),
+        limestoneEast,
+        _noon,
+      );
+
+      expect(drying.dryAt, isNull);
+      expect(drying.hoursToDry, isNull);
     });
 
     test('pluie active force RDI a zero', () {
@@ -82,10 +151,25 @@ void main() {
       expect(scoring.computeFI(weather, drySandstone), lessThan(1));
     });
 
-    test('condensation plafonne la friction autour de 2', () {
-      final weather = _weather(temperature: 10, humidity: 92);
+    test('air humide sur un rocher a la temperature de l air : pas de condensation', () {
+      final day = _day(temperature: 6, humidity: 84);
 
-      expect(scoring.computeFI(weather, drySandstone), lessThanOrEqualTo(2));
+      expect(scoring.hasCondensation(day, limestoneEast, _noon), isFalse);
+    });
+
+    test('redoux humide sur un rocher froid : condensation', () {
+      final day = _day(
+        temperature: 10,
+        humidity: 80,
+        temperatureBefore: 0,
+        directRadiation: 0,
+      );
+
+      expect(scoring.hasCondensation(day, limestoneEast, _noon), isTrue);
+      expect(
+        scoring.computeFI(day, limestoneEast, date: _noon),
+        lessThanOrEqualTo(2),
+      );
     });
 
     test('pluie active fixe FI a 0.5', () {
@@ -151,7 +235,6 @@ void main() {
               precipitation: 0,
               uvIndex: 7,
               precipitationProbability: 0,
-              thunderstormProbability: 0,
               windSpeed: 5,
               directRadiation: 800,
             ),
@@ -162,7 +245,6 @@ void main() {
               precipitation: 0,
               uvIndex: 8,
               precipitationProbability: 0,
-              thunderstormProbability: 0,
               windSpeed: 5,
               directRadiation: 850,
             ),
@@ -173,7 +255,6 @@ void main() {
               precipitation: 0,
               uvIndex: 5,
               precipitationProbability: 0,
-              thunderstormProbability: 0,
               windSpeed: 5,
               directRadiation: 300,
             ),
@@ -184,7 +265,6 @@ void main() {
               precipitation: 0,
               uvIndex: 0,
               precipitationProbability: 0,
-              thunderstormProbability: 0,
               windSpeed: 5,
               directRadiation: 0,
             ),
@@ -230,10 +310,107 @@ void main() {
   });
 
   group('CCS global', () {
-    test('orage > 30 pourcent force le score a zero', () {
+    test('un critere tres mauvais plafonne la note', () {
+      final day = _day(humidity: 89);
+      final result = scoring.compute(day, limestoneEast, _noon);
+      final worst = <double>[
+        result.rdi,
+        result.fi,
+        result.ci,
+        result.si,
+      ].reduce((a, b) => a < b ? a : b);
+
+      expect(worst, lessThan(3));
+      expect(result.ccs, lessThanOrEqualTo(worst + 2.1));
+    });
+
+    test('rocher mouille : 4 au plus, puis 2 au-dela de 4 h de sechage', () {
+      final soon = scoring.compute(
+        _day(rain: <int, double>{2: 8}),
+        limestoneEast,
+        _noon,
+      );
+      final late = scoring.compute(
+        _day(rain: <int, double>{1: 20}, directRadiation: 0),
+        limestoneEast,
+        _noon,
+      );
+
+      expect(soon.hoursToDry, inInclusiveRange(2, 4));
+      expect(soon.ccs, lessThanOrEqualTo(4));
+      expect(soon.rating, 'wet');
+      expect(soon.summaryMessage, contains('sec vers'));
+      expect(late.hoursToDry, greaterThan(4));
+      expect(late.ccs, lessThanOrEqualTo(2));
+    });
+
+    test('il pleut : 2 au plus', () {
+      final result = scoring.compute(
+        _day(rain: <int, double>{0: 5}),
+        limestoneEast,
+        _noon,
+      );
+
+      expect(result.ccs, lessThanOrEqualTo(2));
+      expect(result.rating, 'wet');
+    });
+
+    test('journee seche de printemps : note haute', () {
+      final result = scoring.compute(
+        _day(humidity: 45),
+        limestoneEast,
+        _noon,
+      );
+
+      expect(result.ccs, greaterThan(8));
+      expect(result.rating, 'excellent');
+    });
+
+    test('orage plus de 6 h apres : la note de l heure n est pas annulee', () {
+      final day = _day(humidity: 45, stormAt: const <int>[8]);
+
+      expect(scoring.compute(day, limestoneEast, _noon).ccs, greaterThan(8));
+    });
+
+    test('un orage dans la journee l emporte dans la prevision du jour', () {
+      final forecast = ScoringService(now: () => _noon).computeDailyForecast(
+        // demain 18 h, hors des créneaux échantillonnés
+        _day(humidity: 45, stormAt: const <int>[30]),
+        limestoneEast,
+        2,
+      );
+
+      expect(forecast[0].ccs, greaterThan(8));
+      expect(forecast[1].thunderstormRisk, isTrue);
+      expect(forecast[1].ccs, 0);
+      expect(forecast[1].rating, 'dangerous');
+    });
+
+    test('un orage deja passe aujourd hui n annule pas la journee', () {
+      final forecast = ScoringService(now: () => _noon).computeDailyForecast(
+        _day(humidity: 45, stormAt: const <int>[-3]),
+        limestoneEast,
+        1,
+      );
+
+      expect(forecast.single.thunderstormRisk, isFalse);
+      expect(forecast.single.ccs, greaterThan(8));
+    });
+
+    test('journee entierement pluvieuse : prevision mouillee', () {
+      final forecast = ScoringService(now: () => _noon).computeDailyForecast(
+        _day(rain: <int, double>{for (var h = -12; h <= 12; h++) h: 2}),
+        limestoneEast,
+        1,
+      );
+
+      expect(forecast.single.rating, 'wet');
+      expect(forecast.single.ccs, lessThanOrEqualTo(2));
+    });
+
+    test('orage dans les 6 h force le score a zero', () {
       final date = DateTime(2026, 6, 21, 14);
       final weather = _weather(
-        thunderstormProbability: 0,
         hourly: <HourlyWeather>[
           HourlyWeather(
             time: date.add(const Duration(hours: 2)),
@@ -242,7 +419,7 @@ void main() {
             precipitation: 0,
             uvIndex: 0,
             precipitationProbability: 10,
-            thunderstormProbability: 50,
+            weatherCode: 95,
             windSpeed: 8,
             directRadiation: 500,
           ),
@@ -289,7 +466,6 @@ void main() {
             precipitation: 0,
             uvIndex: 6,
             precipitationProbability: 5,
-            thunderstormProbability: 0,
             windSpeed: 8,
             directRadiation: 500,
           ),
@@ -300,7 +476,6 @@ void main() {
             precipitation: 0,
             uvIndex: 7,
             precipitationProbability: 5,
-            thunderstormProbability: 0,
             windSpeed: 8,
             directRadiation: 700,
           ),
@@ -315,17 +490,83 @@ void main() {
   });
 }
 
+final DateTime _noon = DateTime(2026, 4, 15, 12);
+
+Site _site({
+  String rockType = 'limestone',
+  String orientation = 'est',
+  double wallAngle = 90,
+}) {
+  return Site(
+    nom: 'Falaise type',
+    latitude: 47.13,
+    longitude: 4.78,
+    rockType: rockType,
+    wallOrientations: <String>[orientation],
+    wallAngle: wallAngle,
+    windExposure: 'moderate',
+    department: '21',
+    town: 'Dijon',
+    climbingType: const <String>['sport'],
+  );
+}
+
+/// Temps constant autour de [_noon] : 7 jours passés, 2 jours à venir.
+/// [rain] : { heures avant midi (négatif : après) : mm } ; [stormAt] : heures après midi.
+WeatherData _day({
+  double temperature = 13,
+  double? temperatureBefore,
+  double humidity = 60,
+  double windSpeed = 8,
+  double directRadiation = 100,
+  Map<int, double> rain = const <int, double>{},
+  List<int> stormAt = const <int>[],
+}) {
+  final hourly = <HourlyWeather>[
+    for (var h = -7 * 24; h < 48; h++)
+      HourlyWeather(
+        time: DateTime(2026, 4, 15, 12 + h),
+        temperature: h < 0 ? temperatureBefore ?? temperature : temperature,
+        humidity: humidity,
+        precipitation: rain[-h] ?? 0,
+        uvIndex: 3,
+        precipitationProbability: 5,
+        weatherCode: stormAt.contains(h) ? 95 : 1,
+        windSpeed: windSpeed,
+        directRadiation: directRadiation,
+      ),
+  ];
+  return _weather(
+    temperature: temperature,
+    humidity: humidity,
+    currentPrecipitation: rain[0] ?? 0,
+    windSpeed: windSpeed,
+    directRadiation: directRadiation,
+    precipitationProbability: 5,
+    tempMax: temperature + 3,
+    tempMin: temperature - 3,
+    daily: <DailyWeather>[
+      for (var d = -7; d < 2; d++)
+        DailyWeather(
+          date: DateTime(2026, 4, 15 + d),
+          tempMax: temperature + 3,
+          tempMin: temperature - 3,
+        ),
+    ],
+    hourly: hourly,
+  );
+}
+
 WeatherData _weather({
   double temperature = 13,
   double humidity = 50,
   double precipitation24h = 0,
-  double precipitation48h = 0,
   double currentPrecipitation = 0,
   double uvIndex = 0,
   double windSpeed = 5,
   double directRadiation = 250,
   double precipitationProbability = 10,
-  double thunderstormProbability = 0,
+  int weatherCode = 0,
   double tempMax = 20,
   double tempMin = 10,
   List<DailyWeather>? daily,
@@ -335,13 +576,12 @@ WeatherData _weather({
     temperature: temperature,
     humidity: humidity,
     precipitation24h: precipitation24h,
-    precipitation48h: precipitation48h,
     currentPrecipitation: currentPrecipitation,
     uvIndex: uvIndex,
     windSpeed: windSpeed,
     directRadiation: directRadiation,
     precipitationProbability: precipitationProbability,
-    thunderstormProbability: thunderstormProbability,
+    weatherCode: weatherCode,
     tempMax: tempMax,
     tempMin: tempMin,
     daily:

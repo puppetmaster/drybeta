@@ -1,6 +1,6 @@
 # DryBeta — Documentation de la méthode de calcul
 
-> Climbing Condition Score — Algorithme v1.0
+> Climbing Condition Score — Algorithme v1.1
 
 ---
 
@@ -35,7 +35,15 @@ Le **Climbing Condition Score (CCS)** est un indicateur composite sur 10 points 
 
 ```
 CCS = RDI × 0.35  +  FI × 0.30  +  CI × 0.20  +  SI × 0.15
+
+puis, dans cet ordre :
+  CCS = min( CCS , pire indicateur + 2 )
+  s'il pleut (> 0,1 mm)              :  CCS = max( 0 , CCS − 4 ), et 2 au plus
+  rocher mouillé (sec dans > 1 h)    :  4 au plus ; 2 au plus si séchage > 4 h
+  heure creuse (6 h, 21 h : × 0,5 ; nuit : × 0)
 ```
+
+Le plafond évite qu'une moyenne rattrape un critère rédhibitoire : sans lui, un rocher trempé pouvait garder 6,5. Un rocher mouillé reçoit le rating `wet`, avec l'heure de séchage estimée. Ces seuils sont un premier réglage, à confronter à ce qu'on constate en falaise.
 
 > Tous les indicateurs sont normalisés sur [0, 10]
 
@@ -46,7 +54,7 @@ CCS = RDI × 0.35  +  FI × 0.30  +  CI × 0.20  +  SI × 0.15
 | **CI** | 20% | Comfort Index | Confort du grimpeur (ressenti, vent, soleil) |
 | **SI** | 15% | Stability Index | Stabilité météo de la journée (risque pluie, orage) |
 
-> ⚠️ **RÈGLE ABSOLUE** — Orage détecté (probabilité > 30%) : **CCS = 0** quels que soient les autres scores. Un orage en paroi représente un danger vital.
+> ⚠️ **RÈGLE ABSOLUE** — Orage prévu (`weather_code` ≥ 95) dans les 6 h : **CCS = 0** quels que soient les autres scores. Un orage en paroi représente un danger vital.
 
 ### Interprétation du score
 
@@ -66,17 +74,26 @@ Le RDI est l'indicateur le plus critique du CCS. Un rocher mouillé rend la grim
 
 ### 2.1 Modèle de séchage
 
-Le séchage est modélisé comme une décroissance exponentielle : le rocher sèche rapidement au début (évaporation de surface) puis plus lentement (humidité en profondeur). La constante de décroissance **τ = 8h** signifie qu'après 8 heures de séchage dans des conditions normales, le RDI atteint environ 3.7/10.
+L'eau restée sur le rocher est suivie **heure par heure**, sur les 7 jours passés et toute la prévision. La pluie s'ajoute, l'évaporation retire :
 
 ```
-score = 10 × exp( −T_drying / τ )     avec τ = 8h
+eau(h) = max( 0 , min( 20 , eau(h−1) + pluie(h) ) − séchage(h) )     [mm]
 
-T_drying = ( P_eff × K_rock × (1 / K_inclination) ) / ( K_orientation × E_evaporation )
+séchage(h) = E_evaporation × K_soleil × K_orientation × K_inclination / K_rock
 
-P_eff = P_24h × 0.7  +  P_48h × 0.3
+K_soleil = 0.4 + 0.6 × min( 1 , rayonnement_direct / 200 )
 ```
 
-La pondération de `P_eff` favorise les précipitations récentes (24h) mais tient compte des 48h passées car certaines roches poreuses (calcaire épais) restent humides en profondeur.
+- **20 mm** : au-delà, l'eau ruisselle.
+- **K_soleil** : la nuit ou par temps couvert, le séchage tombe à 40 % ; il est entier à partir de 200 W/m² de rayonnement direct.
+- Le rocher est **sec** quand il reste 0,1 mm ou moins. La première heure où c'est le cas donne l'**heure de séchage estimée** ; une pluie prévue d'ici là la repousse.
+
+```
+RDI = 10 × exp( −heures_avant_sec / τ )     avec τ = 8h
+RDI = 0   s'il pleut, ou si le rocher ne sèche pas avant la fin des prévisions
+```
+
+Le moment de la pluie compte donc : sur du calcaire vertical exposé à l'est, par 14 °C, 8 mm tombés il y a 1 h demandent encore environ 2 h de séchage ; tombés il y a 23 h, ils ont disparu. La version 1.0 additionnait la pluie de 24 h et 48 h et donnait la même note dans les deux cas.
 
 ### 2.2 Facteur roche K_rock
 
@@ -156,11 +173,16 @@ f_T = 10 × exp( −(T_rocher − 13)² / (2σ²) )
 σ = 8°C   si T_rocher > 13°C   (dégradation plus rapide à la chaleur)
 ```
 
-La température de surface du rocher tient compte du gain solaire :
+La température de surface du rocher suit l'air avec retard, chauffe au soleil et se refroidit à l'ombre :
 
 ```
-T_rocher = T_air + SolarRadiation × 0.025 × K_orientation / 1.8
+T_rocher = T_air_lissée + min( 10 , R_paroi × 0.010 ) − refroidissement
+
+R_paroi = rayonnement direct × cos(écart d'azimut soleil-paroi) × sin(hauteur du soleil), lissé
+refroidissement = min( 3 , (0.6 + (100 − HR)/100 + 0.8 × min(1, V/25) + 0.3 × pluie) × (1 − min(1, R_paroi/250)) )
 ```
+
+Le lissage est une moyenne sur l'heure en cours et les 4 précédentes, avec une demi-vie de 2 h : c'est l'inertie thermique du rocher.
 
 ### 3.2 Score humidité f_HR
 
@@ -181,10 +203,10 @@ f_HR = max( 0 ,  (90 − HR%) / 40 ) × 10
 
 ### 3.3 Règle condensation
 
-La condensation se produit quand la surface du rocher est plus froide que le point de rosée de l'air ambiant. Dès que `T_air − T_rosée < 3°C`, il existe un risque que la surface rocheuse soit sous le point de rosée, créant un dépôt d'eau invisible qui rend les prises extrêmement glissantes.
+La condensation se produit quand la surface du rocher est plus froide que le point de rosée de l'air ambiant : typiquement, un redoux humide sur un rocher resté froid. Un air humide seul ne suffit pas (il est déjà pénalisé par f_HR).
 
 ```
-Si  (T_air − T_rosée) < 3°C  :   f_T = min(f_T, 2)   ET   f_HR = min(f_HR, 2)
+Si  T_rocher ≤ T_rosée  :   f_T = min(f_T, 2)   ET   f_HR = min(f_HR, 2)
 ```
 
 Le point de rosée est calculé par la **formule de Magnus-Tetens** :
@@ -287,7 +309,9 @@ SI = rain_score × 0.60  +  thermal_amplitude_score × 0.40
 | 12 – 15°C | 3 – 5 | Instabilité notable, risque orageux |
 | > 15°C | 0 – 3 | Fort risque convectif, orages probables en montagne |
 
-> ⚠️ **Règle orage** : si la probabilité d'orage dépasse **30%** sur n'importe quelle heure de la fenêtre de grimpe, `ThunderstormAlert = true` et **CCS est forcé à 0**. Cette règle est non négociable.
+> ⚠️ **Règle orage** : si `weather_code` vaut **95 ou plus** (orage, code WMO) dans l'heure ou les 6 h qui suivent, `thunderstormAlert = true` et **CCS est forcé à 0**. Dans la prévision du jour, un orage entre 7 h et 20 h met la journée entière à 0, même si le reste est beau (aujourd'hui, un orage déjà passé ne compte plus). Cette règle est non négociable.
+>
+> `thunderstorm_probability` n'est pas utilisée : Open-Meteo la renvoie toujours vide en France.
 
 ---
 
@@ -352,11 +376,11 @@ L'API **Open-Meteo** (https://open-meteo.com) fournit les données météorologi
 |---|---|---|
 | `temperature_2m` | Horaire | Score friction f_T, comfort thermique, évaporation |
 | `relative_humidity_2m` | Horaire | Score friction f_HR, calcul point de rosée |
-| `precipitation` | Horaire (48h passées) | P_eff pour le calcul du RDI |
+| `precipitation` | Horaire (7 jours passés) | Suivi de l'eau restante pour le RDI |
 | `precipitation_probability` | Horaire | rain_score du SI |
-| `thunderstorm_probability` | Horaire | Déclencheur de l'alerte orage (seuil 30%) |
-| `wind_speed_10m` | Actuelle | Score vent CI, taux d'évaporation RDI |
-| `direct_radiation` | Horaire | Correction T_rocher pour FI |
+| `weather_code` | Horaire | Déclencheur de l'alerte orage (≥ 95) |
+| `wind_speed_10m` | Horaire | Score vent CI, taux d'évaporation RDI |
+| `direct_radiation` | Horaire | T_rocher pour FI, K_soleil pour le séchage |
 | `temperature_2m_max/min` | Quotidienne | Amplitude thermique pour SI |
 
 ---
@@ -396,23 +420,23 @@ curl -X POST http://localhost:8080/api/v1/score \
 
 ### Facteur limitant
 
-Lorsque le CCS est inférieur à 8, l'API identifie automatiquement le facteur limitant principal (l'indicateur avec le score le plus bas) et le mentionne dans le champ `summary` de la réponse. Cela permet au grimpeur de comprendre immédiatement ce qui pénalise les conditions.
+Lorsque le CCS est inférieur à 8, DryBeta identifie automatiquement le facteur limitant principal (l'indicateur avec le score le plus bas) et le mentionne dans le champ `summary` de la réponse. Cela permet au grimpeur de comprendre immédiatement ce qui pénalise les conditions.
 
 ### Cas limites notables
 
 | Situation | Comportement |
 |---|---|
-| Orage prévu > 30% probabilité | CCS = 0 forcé, rating = `dangerous`, alerte dans summary |
+| Orage prévu dans les 6 h (`weather_code` ≥ 95) | CCS = 0 forcé, rating = `dangerous`, alerte dans summary |
 | Grès mouillé récemment | RDI ≈ 0–1. Le grès est aussi mécaniquement fragile mouillé (hold breakage) |
 | Paroi déversante après forte pluie | K_inclination élevé → RDI meilleur qu'une dalle, grimpe quasi normale possible |
-| Condensation (brouillard, T ≈ DewPoint) | FI plafonné à ~2. Le rocher peut être sec en profondeur mais les prises condensent |
+| Condensation (T_rocher ≤ T_rosée) | FI plafonné à ~2. Le rocher peut être sec en profondeur mais les prises condensent |
 | Hiver en paroi nord, haute altitude | CI bas (froid+vent), RDI potentiellement bon si pas de pluie récente |
 | Canicule, paroi sud l'été | FI dégradé (rocher >35°C), CI pénalisé, RDI excellent → grimper tôt le matin |
 
 ### Calibration et évolutions futures
 
-Les constantes τ = 8h (décroissance RDI), σ = 12°C/8°C (gaussienne FI) et les facteurs K_rock ont été établis par calibration empirique. Un système de feedback permettrait d'affiner ces paramètres site par site : l'utilisateur note les conditions réelles observées, le modèle s'ajuste en minimisant l'écart entre CCS prédit et conditions observées.
+Les constantes τ = 8h (décroissance RDI), σ = 12°C/8°C (gaussienne FI) et les facteurs K_rock ont été établis par calibration empirique. Les seuils de la version 1.1 (20 mm, 40 % sans soleil, pire indicateur + 2, plafonds 4 et 2) sont un premier réglage, pas encore vérifié sur le terrain. Un système de feedback permettrait d'affiner ces paramètres site par site : l'utilisateur note les conditions réelles observées, le modèle s'ajuste en minimisant l'écart entre CCS prédit et conditions observées.
 
 ---
 
-*DryBeta — Méthode de calcul v1.0 · Données météo : Open-Meteo (CC BY 4.0) · Modèles solaires : Spencer (1971), NOAA*
+*DryBeta — Méthode de calcul v1.1 · Données météo : Open-Meteo (CC BY 4.0) · Modèles solaires : Spencer (1971), NOAA*

@@ -13,13 +13,12 @@ void main() {
       expect(weather.temperature, 0);
       expect(weather.humidity, 0);
       expect(weather.precipitation24h, 0);
-      expect(weather.precipitation48h, 0);
       expect(weather.currentPrecipitation, 0);
       expect(weather.uvIndex, 0);
       expect(weather.windSpeed, 0);
       expect(weather.directRadiation, 0);
       expect(weather.precipitationProbability, 0);
-      expect(weather.thunderstormProbability, 0);
+      expect(weather.weatherCode, 0);
       expect(weather.tempMax, 0);
       expect(weather.tempMin, 0);
       expect(weather.daily, isEmpty);
@@ -40,7 +39,8 @@ void main() {
       expect(weather.currentPrecipitation, 0.7);
       expect(weather.uvIndex, 5.8);
       expect(weather.precipitationProbability, 40);
-      expect(weather.thunderstormProbability, 20);
+      expect(weather.weatherCode, 95);
+      expect(weather.isThunderstorm, isTrue);
     });
 
     test('cumule correctement les 24 dernieres heures', () async {
@@ -53,7 +53,6 @@ void main() {
       final weather = await service.fetchWeather(47.0, 6.0);
 
       expect(weather.precipitation24h, closeTo(3.4, 0.0001));
-      expect(weather.precipitation48h, closeTo(2.0, 0.0001));
     });
 
     test('parse une reponse valide', () async {
@@ -63,6 +62,10 @@ void main() {
           expect(request.url.scheme, 'https');
           expect(request.url.host, 'api.open-meteo.com');
           expect(request.url.queryParameters['timezone'], 'Europe/Paris');
+          expect(request.url.queryParameters['past_days'], '7');
+          final hourly = request.url.queryParameters['hourly']!.split(',');
+          expect(hourly, contains('weather_code'));
+          expect(hourly, isNot(contains('thunderstorm_probability')));
           return http.Response(_jsonPayload(now), 200);
         }),
         now: () => now,
@@ -79,6 +82,19 @@ void main() {
       expect(weather.tempMin, 9);
       expect(weather.daily, hasLength(3));
       expect(weather.hourly, hasLength(49));
+    });
+
+    test('les extremes du jour sont ceux d aujourd hui, pas du premier jour passe', () async {
+      final now = DateTime(2026, 4, 24, 14);
+      final service = WeatherService(
+        client: MockClient((_) async => http.Response(_jsonPayload(now), 200)),
+        now: () => now,
+      );
+
+      final weather = await service.fetchWeather(47.0, 6.0);
+
+      expect(weather.tempMax, 23);
+      expect(weather.tempMin, 10);
     });
 
     test('leve une exception en cas de timeout', () async {
@@ -117,7 +133,7 @@ void main() {
           'precipitation': <double>[0.2, 0.0],
           'uv_index': <double?>[null, 3.2],
           'precipitation_probability': <double?>[null, 35.0],
-          'thunderstorm_probability': <double?>[null, null],
+          'weather_code': <int?>[null, null],
           'direct_radiation': <double?>[null, null],
           'wind_speed_10m': <double>[8.0, 9.0],
         },
@@ -141,7 +157,7 @@ void main() {
       expect(weather.uvIndex, 3.2);
       expect(weather.directRadiation, 0.0);
       expect(weather.precipitationProbability, 35.0);
-      expect(weather.thunderstormProbability, 0.0);
+      expect(weather.weatherCode, 0);
       expect(weather.daily.single.tempMax, 20.0);
       expect(weather.hourly, hasLength(2));
     });
@@ -159,7 +175,7 @@ String _jsonPayload(DateTime now) {
   final humidities = List<double>.filled(49, 50);
   final precipitations = List<double>.filled(49, 0);
   final precipitationProbabilities = List<double>.filled(49, 10);
-  final thunderstormProbabilities = List<double>.filled(49, 0);
+  final weatherCodes = List<int>.filled(49, 0);
   final directRadiations = List<double>.filled(49, 200);
   final windSpeeds = List<double>.filled(49, 8);
   final uvIndexes = List<double>.filled(49, 0);
@@ -175,7 +191,7 @@ String _jsonPayload(DateTime now) {
   temperatures[48] = 18.5;
   humidities[48] = 55;
   precipitationProbabilities[48] = 40;
-  thunderstormProbabilities[48] = 20;
+  weatherCodes[48] = 95;
   directRadiations[48] = 650;
   windSpeeds[48] = 12;
   uvIndexes[48] = 5.8;
@@ -197,7 +213,7 @@ String _jsonPayload(DateTime now) {
       'precipitation': precipitations,
       'uv_index': uvIndexes,
       'precipitation_probability': precipitationProbabilities,
-      'thunderstorm_probability': thunderstormProbabilities,
+      'weather_code': weatherCodes,
       'direct_radiation': directRadiations,
       'wind_speed_10m': windSpeeds,
     },

@@ -134,11 +134,13 @@ class SiteDetailBody extends StatelessWidget {
         ),
         const SizedBox(height: 12),
       ],
-      if (score.thunderstormAlert || weather.thunderstormProbability > 30) ...[
+      if (score.thunderstormAlert) ...[
         _AlertBanner(
           color: const Color(0xFFA01414),
           icon: Icons.thunderstorm,
-          text: 'Risque orageux: ${weather.thunderstormProbability.round()}%',
+          text: weather.isThunderstorm
+              ? 'Orage en cours'
+              : 'Orage prevu dans les 6 h',
         ),
         const SizedBox(height: 12),
       ],
@@ -1055,7 +1057,7 @@ class _HourRow extends StatelessWidget {
   }
 
   IconData _weatherIcon() {
-    if (hour.thunderstormProbability > 30) return Icons.thunderstorm;
+    if (hour.isThunderstorm) return Icons.thunderstorm;
     if (hour.precipitationProbability > 60) return Icons.shower;
     if (hour.precipitationProbability > 30) return Icons.cloud;
     if (hour.directRadiation > 400) return Icons.wb_sunny;
@@ -1099,7 +1101,7 @@ class _ScoreBreakdownCard extends StatelessWidget {
     final rockTemp = scoring.estimateRockTemperature(weather, site, now);
     final rawTempScore = scoring.scoreFrictionTemp(rockTemp);
     final rawHumidityScore = scoring.scoreFrictionHumidity(weather.humidity);
-    final clampedForCondensation = dewGap < 3;
+    final clampedForCondensation = scoring.hasCondensation(weather, site, now);
     final effectiveTempScore = clampedForCondensation
         ? rawTempScore.clamp(0, 2).toDouble()
         : rawTempScore;
@@ -1107,21 +1109,10 @@ class _ScoreBreakdownCard extends StatelessWidget {
         ? rawHumidityScore.clamp(0, 2).toDouble()
         : rawHumidityScore;
 
-    final effectiveRain =
-        weather.precipitation24h * 0.7 + weather.precipitation48h * 0.3;
-    final inclinationFactor = scoring.kInclination(site.wallAngle);
-    final orientationFactor = scoring.kOrientation(site.primaryAzimuth);
-    final evaporation = scoring.evaporationRate(
-      weather.temperature,
-      dewPoint,
-      weather.windSpeed,
-    );
-    final dryingTime = effectiveRain <= 0
-        ? 0.0
-        : (effectiveRain *
-                  _rockFactor(site.rockType) *
-                  (1 / inclinationFactor)) /
-              (orientationFactor * evaporation);
+    final drying = scoring.dryingAt(weather, site, now);
+    final dryingText = drying.isWet
+        ? 'Eau restante ${drying.waterMm.toStringAsFixed(1)} mm · ${scoring.dryingLabel(drying.dryAt, now)}'
+        : 'Rocher sec';
 
     final sunHours = solar.wallSunHours(
       site.primaryAzimuth,
@@ -1168,16 +1159,14 @@ class _ScoreBreakdownCard extends StatelessWidget {
         children: [
           _SectionTitle(
             text:
-                'CCS = 35% secheresse + 30% adherence + 20% confort + 15% stabilite',
+                'CCS = 35% secheresse + 30% adherence + 20% confort + 15% stabilite, plafonne a 2 points au-dessus du critere le plus mauvais',
           ),
           const SizedBox(height: 10),
           _ContributionRow(
             label: 'Secheresse',
             value: score.rdi,
             weight: 0.35,
-            note: effectiveRain <= 0
-                ? 'Pas de pluie recente'
-                : 'Pluie efficace ${effectiveRain.toStringAsFixed(1)} mm',
+            note: dryingText,
           ),
           _ContributionRow(
             label: 'Adherence',
@@ -1231,7 +1220,7 @@ class _ScoreBreakdownCard extends StatelessWidget {
           if (clampedForCondensation)
             const _WarningLine(
               text:
-                  'L ecart air-rosee est inferieur a 3°. Le modele limite fortement l adherence a cause du risque de condensation.',
+                  'Le rocher estime est plus froid que le point de rosee. Le modele limite fortement l adherence a cause de la condensation.',
             ),
           if (!clampedForCondensation && weather.humidity >= 80)
             const _WarningLine(
@@ -1248,8 +1237,7 @@ class _ScoreBreakdownCard extends StatelessWidget {
           const SizedBox(height: 10),
           _MetricLine(
             label: 'Secheresse',
-            value:
-                'Pluie efficace ${effectiveRain.toStringAsFixed(1)} mm · evaporation ${evaporation.toStringAsFixed(2)} · temps de sechage ${dryingTime.toStringAsFixed(1)} h',
+            value: dryingText,
           ),
           _MetricLine(
             label: 'Confort',
@@ -1265,25 +1253,7 @@ class _ScoreBreakdownCard extends StatelessWidget {
       ),
     );
   }
-
-  double _rockFactor(String rockType) {
-    switch (rockType) {
-      case 'limestone':
-        return 1.3;
-      case 'granite':
-        return 0.7;
-      case 'sandstone':
-        return 1.5;
-      case 'gneiss':
-        return 1.0;
-      case 'basalt':
-        return 0.8;
-      default:
-        return 1.0;
-    }
-  }
 }
-
 
 class _SectionTitle extends StatelessWidget {
   const _SectionTitle({required this.text});
