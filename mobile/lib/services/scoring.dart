@@ -130,7 +130,9 @@ class _Evaluator {
       laggedWallRadiation: _lagged(
         hour,
         index,
-        (h) => h.directRadiation * geometry.sunExposure(h.time),
+        (h) =>
+            h.directRadiation *
+            geometry.sunExposure(h.time.add(const Duration(minutes: 30))),
       ),
       humidity: hour.humidity,
       windSpeed: hour.windSpeed,

@@ -160,6 +160,11 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
     });
   }
 
+  /// Le jour à montrer d'abord : 0, ou 1 quand il fait nuit.
+  int get nextDay =>
+      _favoriteSites.map(forecastFor).nonNulls.firstOrNull?.nextDay ??
+      (_now().hour >= lastClimbingHour ? 1 : 0);
+
   Future<void> initialize() async {
     if (_initialized || _isLoading) {
       return;

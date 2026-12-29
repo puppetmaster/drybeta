@@ -220,23 +220,29 @@ class _SearchScreenState extends State<SearchScreen> {
 
   String _distance(double km) => km < 10 ? '${fr(km)} km' : '${km.round()} km';
 
-  Widget _row(Site site, {String? detail}) => SiteRow(
-    name: site.nom,
-    detail: detail,
-    day: _controller.forecastFor(site)?.days.firstOrNull,
-    fallback: _controller.isLoadingSite(site.nom)
-        ? 'Chargement de la météo'
-        : _controller.errorFor(site.nom),
-    trailing: FavoriteButton(
-      isFavorite: _controller.isFavorite(site.nom),
-      onPressed: () => _controller.toggleFavorite(site),
-    ),
-    onTap: () => Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => SiteScreen(controller: _controller, site: site),
+  Widget _row(Site site, {String? detail}) {
+    final forecast = _controller.forecastFor(site);
+    final day = forecast?.nextDay ?? 0;
+    return SiteRow(
+      name: site.nom,
+      detail: detail,
+      day: forecast?.days[day],
+      isTomorrow: day == 1,
+      fallback: _controller.isLoadingSite(site.nom)
+          ? 'Chargement de la météo'
+          : _controller.errorFor(site.nom),
+      trailing: FavoriteButton(
+        isFavorite: _controller.isFavorite(site.nom),
+        onPressed: () => _controller.toggleFavorite(site),
       ),
-    ),
-  );
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              SiteScreen(controller: _controller, site: site, day: day),
+        ),
+      ),
+    );
+  }
 }
 
 class _LinkRow extends StatelessWidget {

@@ -288,6 +288,18 @@ void main() {
     expect(best(), greaterThan(before));
   });
 
+  testWidgets('la nuit tombée, l’appli montre demain', (tester) async {
+    await start(tester, at: DateTime(2026, 4, 18, 21, 30));
+    expect(find.text('Journée terminée'), findsNothing);
+    expect(find.textContaining(RegExp(r'^de \d+\u00a0h à')), findsOne);
+
+    await tester.tap(find.text('Chercher un site'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'saffres');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Demain : '), findsOne);
+  });
+
   testWidgets('les réglages citent les sources', (tester) async {
     await start(tester);
     await tester.tap(find.byTooltip('Réglages'));

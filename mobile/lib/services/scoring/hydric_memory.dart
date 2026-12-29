@@ -75,7 +75,8 @@ abstract final class HydricMemory {
       dryingEfficiency /
       (rockWaterRetention[rockType] ?? 1.0);
 
-  /// État du rocher à la fin de chaque heure.
+  /// État du rocher à chaque heure, pluie de l'heure comprise. Son séchage ne
+  /// compte que pour l'heure suivante.
   static List<DryingState> timeline(
     List<HourlyWeather> hourly, {
     required String rockType,
@@ -83,25 +84,25 @@ abstract final class HydricMemory {
   }) {
     final hourlyRetention = math.pow(dailyRetention, 1 / 24).toDouble();
 
-    var water = 0.0;
+    var left = 0.0;
     var saturation = 0.0;
-    final levels = <(double, double)>[
-      for (final hour in hourly)
-        (
-          water = math.max(
-            0,
-            math.min(maxSurfaceMm, water + hour.precipitation) -
-                hourlyDrying(
-                  hour,
-                  rockType: rockType,
-                  dryingEfficiency: dryingEfficiency,
-                ),
-          ),
-          saturation =
-              saturation * hourlyRetention +
-              math.min(_maxInfiltrationMm, hour.precipitation),
-        ),
-    ];
+    final levels = <(double, double)>[];
+    for (final hour in hourly) {
+      final water = math.min(maxSurfaceMm, left + hour.precipitation);
+      saturation =
+          saturation * hourlyRetention +
+          math.min(_maxInfiltrationMm, hour.precipitation);
+      levels.add((water, saturation));
+      left = math.max(
+        0,
+        water -
+            hourlyDrying(
+              hour,
+              rockType: rockType,
+              dryingEfficiency: dryingEfficiency,
+            ),
+      );
+    }
 
     DateTime? dryAt;
     final states = List<DryingState>.filled(hourly.length, DryingState.dry);

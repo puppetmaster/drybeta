@@ -24,19 +24,53 @@ void main() {
 
       final weather = await service.fetchWeather(47.0, 6.0);
 
-      expect(weather.hourly, hasLength(49));
+      // la dernière des 49 heures n'a pas encore sa pluie
+      expect(weather.hourly, hasLength(48));
       final last = weather.hourly.last;
-      expect(last.time, now);
-      expect(last.temperature, 18.5);
-      expect(last.humidity, 55);
-      expect(last.precipitation, 0.7);
-      expect(last.precipitationProbability, 40);
-      expect(last.windSpeed, 12);
-      expect(last.directRadiation, 650);
-      expect(last.uvIndex, 5.8);
+      expect(last.time, now.subtract(const Duration(hours: 1)));
+      expect(last.temperature, 17.5);
+      expect(last.humidity, 57);
+      expect(last.windSpeed, 11);
+      expect(last.uvIndex, 5.2);
       expect(last.cape, 900);
       expect(last.isThunderstorm, isTrue);
+      expect(last.precipitation, 0.7);
+      expect(last.precipitationProbability, 40);
+      expect(last.directRadiation, 650);
     });
+
+    test(
+      'range pluie, risque et rayonnement à l’heure où ils commencent',
+      () async {
+        final now = DateTime(2026, 4, 23, 14);
+        final payload = jsonEncode(<String, dynamic>{
+          'hourly': <String, dynamic>{
+            'time': [
+              for (var h = 0; h < 3; h++)
+                _formatHour(now.add(Duration(hours: h))),
+            ],
+            'temperature_2m': <double>[14, 15, 16],
+            'relative_humidity_2m': <double>[50, 50, 50],
+            // tombée de 14 h à 15 h
+            'precipitation': <double>[0, 4, 0],
+            'precipitation_probability': <double>[5, 90, 10],
+            'direct_radiation': <double>[300, 20, 100],
+          },
+        });
+        final service = WeatherService(
+          client: MockClient((_) async => http.Response(payload, 200)),
+        );
+
+        final hourly = (await service.fetchWeather(47.0, 6.0)).hourly;
+
+        // la dernière heure n'a pas encore sa pluie
+        expect(hourly.map((h) => h.time.hour), [14, 15]);
+        expect(hourly.map((h) => h.temperature), [14, 15]);
+        expect(hourly.map((h) => h.precipitation), [4, 0]);
+        expect(hourly.map((h) => h.precipitationProbability), [90, 10]);
+        expect(hourly.map((h) => h.directRadiation), [20, 100]);
+      },
+    );
 
     test('leve une exception en cas de timeout', () async {
       final service = WeatherService(
@@ -60,12 +94,13 @@ void main() {
           'time': <String>[
             _formatHour(now.subtract(const Duration(hours: 1))),
             _formatHour(now),
+            _formatHour(now.add(const Duration(hours: 1))),
           ],
-          'temperature_2m': <double>[16.0, 17.0],
-          'relative_humidity_2m': <double>[60.0, 61.0],
-          'precipitation': <double>[0.2, 0.0],
+          'temperature_2m': <double>[16.0, 17.0, 17.0],
+          'relative_humidity_2m': <double>[60.0, 61.0, 61.0],
+          'precipitation': <double>[0.2, 0.0, 0.0],
           'uv_index': <double?>[null, 3.2],
-          'precipitation_probability': <double?>[null, 35.0],
+          'precipitation_probability': <double?>[null, null, 35.0],
           'weather_code': <int?>[null, null],
           'direct_radiation': <double?>[null, null],
           'wind_speed_10m': <double>[8.0, 9.0],
@@ -132,6 +167,12 @@ String _jsonPayload(DateTime now) {
     precipitations[index] = 2.7 / 23.0;
   }
   precipitations[48] = 0.7;
+
+  temperatures[47] = 17.5;
+  humidities[47] = 57;
+  weatherCodes[47] = 95;
+  windSpeeds[47] = 11;
+  uvIndexes[47] = 5.2;
 
   temperatures[48] = 18.5;
   humidities[48] = 55;

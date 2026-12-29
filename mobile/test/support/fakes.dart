@@ -22,17 +22,19 @@ const Site testSite = Site(
 );
 
 /// 7 jours passés et 16 à venir autour de [testNow]. Les clés de [rain] et
-/// [storms] comptent les heures depuis minuit, le jour de [testNow].
+/// [storms] comptent les heures depuis minuit, le jour de [testNow] ou de [from].
 WeatherData testWeather({
   Map<int, double> rain = const {},
   Set<int> storms = const {},
   double cape = 0,
   double rainRisk = 5,
+  DateTime? from,
 }) {
+  final start = from ?? testNow;
   final hourly = [
     for (var h = -7 * 24; h < 16 * 24; h++)
       HourlyWeather(
-        time: DateTime(testNow.year, testNow.month, testNow.day, h),
+        time: DateTime(start.year, start.month, start.day, h),
         temperature: 9 + 7 * _sun(h),
         humidity: 75 - 30 * _sun(h),
         precipitation: rain[h] ?? 0,

@@ -58,7 +58,7 @@ class _HomeScreenState extends State<HomeScreen> {
     builder: (context, _) {
       final c = context.dry;
       final now = _controller.now;
-      final day = _chosenDay ?? (now.hour >= lastClimbingHour ? 1 : 0);
+      final day = _chosenDay ?? _controller.nextDay;
 
       return AnnotatedRegion<SystemUiOverlayStyle>(
         value: Theme.of(context).brightness == Brightness.dark

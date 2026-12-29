@@ -13,6 +13,7 @@ class SiteRow extends StatelessWidget {
     required this.onTap,
     this.detail,
     this.trailing,
+    this.isTomorrow = false,
     super.key,
   });
 
@@ -24,6 +25,9 @@ class SiteRow extends StatelessWidget {
   /// Le jour à montrer ; null si la météo manque, et [fallback] le dit.
   final DayForecast? day;
   final String? fallback;
+
+  /// Vrai si [day] est demain et que l'écran ne le dit pas ailleurs.
+  final bool isTomorrow;
   final Widget? trailing;
   final VoidCallback onTap;
 
@@ -31,7 +35,11 @@ class SiteRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.dry;
     final day = this.day;
-    final text = day?.sentence ?? fallback;
+    final text = day == null
+        ? fallback
+        : isTomorrow
+        ? 'Demain : ${lowerFirst(day.sentence)}'
+        : day.sentence;
 
     return Container(
       decoration: BoxDecoration(

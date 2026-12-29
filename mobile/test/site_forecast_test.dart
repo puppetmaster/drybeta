@@ -17,6 +17,7 @@ void main() {
     double rainRisk = 5,
     Site site = testSite,
     DateTime? now,
+    DateTime? from,
   }) => SiteForecast(
     site: site,
     weather: testWeather(
@@ -24,6 +25,7 @@ void main() {
       storms: storms,
       cape: cape,
       rainRisk: rainRisk,
+      from: from,
     ),
     profile: ClimberProfile.intermediate,
     now: now ?? testNow,
@@ -56,6 +58,40 @@ void main() {
     expect(window.start.day, 18);
     expect(window.end.day, 18);
     expect(window.start.hour, greaterThanOrEqualTo(19));
+  });
+
+  test('l’hiver, le créneau s’arrête au coucher du soleil', () {
+    // 29 décembre : le soleil se couche vers 17 h
+    final f = forecast(
+      now: DateTime(2026, 12, 29, 9),
+      from: DateTime(2026, 12, 29),
+    );
+
+    expect(f.days.first.window!.end.hour, 17);
+    expect(f.days.first.upcoming.last.hour, 16);
+    expect(f.nextDay, 0);
+  });
+
+  test('l’hiver à 18 h : la journée est finie, place à demain', () {
+    final f = forecast(
+      now: DateTime(2026, 12, 29, 18),
+      from: DateTime(2026, 12, 29),
+    );
+
+    expect(f.days.first.sentence, 'Journée terminée');
+    expect(f.days.first.best, 0);
+    expect(f.nextDay, 1);
+  });
+
+  test('un orage après le coucher du soleil ferme quand même la journée', () {
+    final f = forecast(
+      now: DateTime(2026, 12, 29, 9),
+      from: DateTime(2026, 12, 29),
+      storms: {19},
+    );
+
+    expect(f.days.first.storm!.hour, 19);
+    expect(f.days.first.best, 0);
   });
 
   test('après 21 h, la journée est terminée', () {

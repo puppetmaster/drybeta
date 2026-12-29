@@ -4,6 +4,7 @@ import 'package:meteogrimpe_app/models/climber_profile.dart';
 import 'package:meteogrimpe_app/models/site.dart';
 import 'package:meteogrimpe_app/services/scoring.dart';
 import 'package:meteogrimpe_app/services/scoring/si_calculator.dart';
+import 'package:meteogrimpe_app/services/solar_calculator.dart';
 import 'package:meteogrimpe_app/services/weather.dart';
 import 'package:meteogrimpe_app/utils/format.dart';
 
@@ -39,6 +40,7 @@ class DayForecast {
     this.date,
     this.hours,
     this.upcoming,
+    this._remaining,
     this.window, {
     required this.isClosed,
   });
@@ -48,8 +50,11 @@ class DayForecast {
   /// Toutes les heures du jour, dans l'ordre.
   final List<HourForecast> hours;
 
-  /// Heures de grimpe qui restent : toutes, sauf aujourd'hui.
+  /// Heures de grimpe qui restent avant la nuit : toutes, sauf aujourd'hui.
   final List<HourForecast> upcoming;
+
+  /// Comme [upcoming], soirée comprise : un orage y compte encore.
+  final List<HourForecast> _remaining;
 
   /// Meilleur créneau parmi [upcoming] ; null si aucune heure n'atteint 4 ou
   /// si un orage est prévu ou l'accès interdit.
@@ -66,7 +71,7 @@ class DayForecast {
       : upcoming.fold(0, (best, h) => math.max(best, h.score.ccs));
 
   /// Premier orage à venir entre 7 h et 20 h : il ferme toute la journée.
-  HourForecast? get storm => _stormIn(upcoming);
+  HourForecast? get storm => _stormIn(_remaining);
 
   static HourForecast? _stormIn(List<HourForecast> hours) => hours
       .where((h) => h.weather.isThunderstorm && daytimeFactor(h.time) == 1)
@@ -74,7 +79,7 @@ class DayForecast {
 
   /// Premier orage à venir, prévu ou pressenti.
   HourForecast? get stormRisk =>
-      upcoming.where((h) => isStormy(h.weather)).firstOrNull;
+      _remaining.where((h) => isStormy(h.weather)).firstOrNull;
 
   /// La pluie qui compte pour grimper : la première après le début du créneau,
   /// sinon la première après le séchage du matin.
@@ -210,27 +215,39 @@ class SiteForecast {
   /// Les jours à partir d'aujourd'hui.
   late final List<DayForecast> days;
 
+  /// Le jour à montrer d'abord : 0, ou 1 quand il fait nuit.
+  int get nextDay => days.length > 1 && days.first.upcoming.isEmpty ? 1 : 0;
+
   DayForecast _day(
     ScoringService scoring,
     DateTime date,
     List<HourForecast> hours,
   ) {
     final from = date.isBefore(now) ? now : date;
-    final upcoming = [
+    // à la demi-heure près, comme les créneaux tombent sur des heures pleines
+    final sunset = const SolarCalculator()
+        .sunriseSunset(site.latitude, site.longitude, date)
+        .sunset;
+    bool isBeforeNight(HourForecast h) =>
+        !h.time.add(const Duration(minutes: 30)).isAfter(sunset);
+
+    final remaining = [
       for (final h in hours)
         if (h.hour >= firstClimbingHour &&
             h.hour <= lastClimbingHour &&
             !h.time.isBefore(from))
           h,
     ];
+    final upcoming = remaining.where(isBeforeNight).toList();
     final isClosed = site.isClosedOn(date);
     return DayForecast._(
       date,
       hours,
       upcoming,
-      isClosed || DayForecast._stormIn(upcoming) != null
+      remaining,
+      isClosed || DayForecast._stormIn(remaining) != null
           ? null
-          : scoring.bestWindow([for (final h in hours) h.score], from),
+          : scoring.bestWindow([for (final h in upcoming) h.score], from),
       isClosed: isClosed,
     );
   }

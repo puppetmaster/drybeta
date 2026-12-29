@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 /// `thunderstorm_probability` en France : on se fie au code météo.
 const int thunderstormWeatherCode = 95;
 
+/// Le temps de [time] à l'heure suivante.
 class HourlyWeather {
   const HourlyWeather({
     required this.time,
@@ -157,13 +158,17 @@ class WeatherService {
     final cloudCovers = _asNullableDoubleList(hourlyJson['cloud_cover']);
     final capes = _asNullableDoubleList(hourlyJson['cape']);
 
+    // Open-Meteo date la pluie, son risque et le rayonnement par l'heure qui
+    // se termine : ce qui tombe de 14 h à 15 h est rangé à 15 h
+    double? during(List<double?> values, int index) =>
+        values.elementAtOrNull(index + 1);
+
     // une heure sans température, humidité ou pluie ne se note pas : lue comme
     // zéro, elle passerait pour du temps sec
-    bool isKnown(int index) => [
-      temperatures,
-      humidities,
-      precipitations,
-    ].every((values) => values.elementAtOrNull(index) != null);
+    bool isKnown(int index) =>
+        temperatures.elementAtOrNull(index) != null &&
+        humidities.elementAtOrNull(index) != null &&
+        during(precipitations, index) != null;
 
     return [
       for (var index = 0; index < times.length; index++)
@@ -172,15 +177,13 @@ class WeatherService {
             time: DateTime.parse(times[index]),
             temperature: _valueAt(temperatures, index),
             humidity: _valueAt(humidities, index),
-            precipitation: _valueAt(precipitations, index),
+            precipitation: during(precipitations, index) ?? 0,
             uvIndex: _valueAt(uvIndexes, index),
-            precipitationProbability: _valueAt(
-              precipitationProbabilities,
-              index,
-            ),
+            precipitationProbability:
+                during(precipitationProbabilities, index) ?? 0,
             weatherCode: _valueAt(weatherCodes, index).toInt(),
             windSpeed: _valueAt(windSpeeds, index),
-            directRadiation: _valueAt(directRadiations, index),
+            directRadiation: during(directRadiations, index) ?? 0,
             apparentTemperature: feltTemperatures.elementAtOrNull(index),
             windDirection: windDirections.elementAtOrNull(index),
             cloudCover: _valueAt(cloudCovers, index),

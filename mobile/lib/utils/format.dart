@@ -5,6 +5,8 @@ String fr(double value, [int digits = 1]) =>
 /// « 14 h », sans coupure possible entre les deux.
 String hourText(int hour) => '$hour\u00a0h';
 
+String lowerFirst(String text) => text[0].toLowerCase() + text.substring(1);
+
 String capitalize(String text) =>
     text.isEmpty ? text : text[0].toUpperCase() + text.substring(1);
 

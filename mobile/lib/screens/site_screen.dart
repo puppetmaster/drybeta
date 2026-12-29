@@ -97,7 +97,7 @@ class _SiteScreenState extends State<SiteScreen> {
     final selected = day.at(hour);
     final sentence = widget.day == 0
         ? day.sentence
-        : '${capitalize(weekday(day.date))} : ${_lowerFirst(day.sentence)}';
+        : '${capitalize(weekday(day.date))} : ${lowerFirst(day.sentence)}';
 
     final error = _controller.errorFor(_site.nom);
 
@@ -186,8 +186,6 @@ class _SiteScreenState extends State<SiteScreen> {
       'Pluie : ${h.weather.precipitationProbability.round()} % de risque',
     ),
   ];
-
-  String _lowerFirst(String text) => text[0].toLowerCase() + text.substring(1);
 }
 
 /// Haut de la fiche : le site, sa note à l'heure choisie et sa paroi.
