@@ -18,7 +18,7 @@ apk=mobile/build/app/outputs/flutter-apk/app-release.apk
 sdk=${ANDROID_HOME:?ANDROID_HOME attendu}
 signer=$(find "$sdk/build-tools" -name apksigner | sort -V | tail -n 1)
 certs=$("$signer" verify --print-certs "$apk")
-# publiée avec une clé de débogage, une version ne pourrait plus jamais être mise à jour
+# publiée avec la clé d'essai (publique) ou de débogage, une version ne pourrait plus jamais être mise à jour
 if [ -z "$certs" ] || grep -q 'CN=Android Debug' <<< "$certs"; then
   echo "APK non signé par la clé de publication" >&2
   exit 1

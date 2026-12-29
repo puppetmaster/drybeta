@@ -31,8 +31,15 @@ android {
     }
 
     // Clé de publication, donnée par l'environnement (.github/workflows/release.yml).
-    // Sans elle : clé de débogage, pour les essais.
+    // Sans elle : clé d'essai du dépôt, la même partout, pour qu'un APK d'essai remplace
+    // le précédent. Elle est publique ; scripts/build-apk.sh refuse de publier avec.
     val keystore = System.getenv("DRYBETA_KEYSTORE")?.takeIf { it.isNotEmpty() }
+    signingConfigs.create("essai") {
+        storeFile = file("essai.keystore")
+        storePassword = "drybeta-essai"
+        keyAlias = "essai"
+        keyPassword = "drybeta-essai"
+    }
     if (keystore != null) {
         signingConfigs.create("publication") {
             storeFile = file(keystore)
@@ -44,7 +51,7 @@ android {
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName(if (keystore != null) "publication" else "debug")
+            signingConfig = signingConfigs.getByName(if (keystore != null) "publication" else "essai")
         }
     }
 }

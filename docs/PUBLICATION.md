@@ -14,7 +14,7 @@ Tout se fait depuis un téléphone, sur GitHub, une fois la mise en place termin
    - Note de grimpe refaite…
    ```
 
-2. Ouvrir une PR. La CI analyse, teste et construit un APK d'essai, à télécharger depuis la page du run.
+2. Ouvrir une PR. La CI analyse, teste et construit un APK d'essai, à télécharger depuis la page du run. Il remplace l'APK d'essai précédent, pas une version publiée.
 3. Fusionner : c'est l'accord de publication. Le workflow `release` refait les tests, attend le délai ou l'approbation, puis publie `drybeta-vX.Y.Z.apk` et sa somme SHA-256 dans une release GitHub, avec le texte du CHANGELOG.
 
 Pour annuler, arrêter le run pendant l'attente. En cas d'échec, corriger puis relancer `release` depuis l'onglet Actions : une version déjà publiée n'est jamais refaite. Un titre mal formé arrête le workflow. `v1.1.0-rc.1` donne une préversion.
@@ -31,7 +31,7 @@ Android n'accepte une mise à jour que signée par la même clé. **Clé perdue 
 keytool -genkeypair -v -keystore ~/drybeta.jks -storetype PKCS12 -alias drybeta -keyalg RSA -keysize 4096 -validity 10000
 ```
 
-Le fichier ne va jamais dans le dépôt.
+Le fichier ne va jamais dans le dépôt. `mobile/android/app/essai.keystore`, lui, y est exprès : cette clé publique ne signe que les APK d'essai, et `scripts/build-apk.sh` refuse de publier avec.
 
 ### 2. Environnement « publication »
 
