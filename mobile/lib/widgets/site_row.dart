@@ -66,8 +66,10 @@ class SiteRow extends StatelessWidget {
                           const SizedBox(width: 12),
                           if (day != null)
                             Text(
-                              fr(day.best),
-                              semanticsLabel: '${fr(day.best)} sur 10',
+                              day.isClosed ? 'Fermé' : fr(day.best),
+                              semanticsLabel: day.isClosed
+                                  ? 'Fermé'
+                                  : '${fr(day.best)} sur 10',
                               style: archivo(20, weight: 800),
                             ),
                         ],

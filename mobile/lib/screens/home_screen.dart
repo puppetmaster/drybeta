@@ -149,7 +149,7 @@ class _HomeScreenState extends State<HomeScreen> {
           background: context.dry.sky,
         ),
         title: topDay == null
-            ? 'Météo indisponible'
+            ? _missing(top)
             : topDay.isGood
             ? top.nom
             : 'Rien de bon ${day == 0 ? 'aujourd’hui' : weekday(topDay.date)}',
@@ -157,8 +157,10 @@ class _HomeScreenState extends State<HomeScreen> {
             ? null
             : topDay.isGood
             ? 'de ${hourText(topDay.window!.start.hour)} à ${hourText(topDay.window!.end.hour)}'
+            : topDay.isClosed
+            ? top.nom
             : 'Au mieux : ${top.nom}',
-        score: topDay?.best,
+        score: topDay == null || topDay.isClosed ? null : topDay.best,
         lines: topDay == null ? const [] : _reasons(topDay),
         state: topDay == null
             ? RockState.dry
@@ -184,9 +186,7 @@ class _HomeScreenState extends State<HomeScreen> {
         SiteRow(
           name: site.nom,
           day: dayOf(site),
-          fallback: _controller.isLoadingSite(site.nom)
-              ? 'Chargement de la météo'
-              : 'Météo indisponible',
+          fallback: _missing(site),
           onTap: () => _openSite(site, day),
         ),
       Padding(
@@ -199,12 +199,21 @@ class _HomeScreenState extends State<HomeScreen> {
     ];
   }
 
+  String _missing(Site site) => _controller.errorFor(site.nom) == null
+      ? 'Chargement de la météo'
+      : 'Météo indisponible';
+
   /// Ce que vaut le jour [day] pour le meilleur des favoris.
   String _wordFor(int day, List<Site> favorites) {
     var best = -1.0;
     for (final site in favorites) {
       final forecast = _controller.forecastFor(site);
-      final score = forecast?.days.elementAtOrNull(day)?.best ?? -1;
+      final planned = forecast?.days.elementAtOrNull(day);
+      final score = planned == null
+          ? -1.0
+          : planned.isClosed
+          ? 0.0
+          : planned.best;
       if (score > best) best = score;
     }
     if (best < 0) return '–';
@@ -218,11 +227,16 @@ class _HomeScreenState extends State<HomeScreen> {
       return [for (final part in day.sentence.split(', ')) capitalize(part)];
     }
     final start = day.at(day.startHour);
+    final storm = day.stormRisk;
     final rain = day.rain;
     return [
       'Rocher sec, à ${start.score.rockTemperature.round()}°',
       'Vent ${start.weather.windSpeed.round()} km/h',
-      if (rain != null) 'Pluie vers ${hourText(rain.hour)}' else 'Pas de pluie',
+      if (storm != null) 'Orage possible vers ${hourText(storm.hour)}',
+      if (rain != null)
+        'Pluie vers ${hourText(rain.hour)}'
+      else
+        'Pluie : ${day.rainRisk.round()}\u00a0% de risque',
     ];
   }
 

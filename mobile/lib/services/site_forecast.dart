@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:meteogrimpe_app/models/climber_profile.dart';
 import 'package:meteogrimpe_app/models/site.dart';
 import 'package:meteogrimpe_app/services/scoring.dart';
+import 'package:meteogrimpe_app/services/scoring/si_calculator.dart';
 import 'package:meteogrimpe_app/services/weather.dart';
 import 'package:meteogrimpe_app/utils/format.dart';
 
@@ -12,6 +13,9 @@ const int lastClimbingHour = 21;
 
 /// Une note à partir de laquelle on conseille d'y aller.
 const double goodScore = 6;
+
+/// Risque de pluie (%) à partir duquel la phrase du jour prévient.
+const double rainRiskToTell = 40;
 
 /// Une heure de prévision et sa note.
 class HourForecast {
@@ -31,7 +35,13 @@ class HourForecast {
 
 /// Une journée sur un site : ses heures et le meilleur moment.
 class DayForecast {
-  DayForecast._(this.date, this.hours, this.upcoming, this.window);
+  DayForecast._(
+    this.date,
+    this.hours,
+    this.upcoming,
+    this.window, {
+    required this.isClosed,
+  });
 
   final DateTime date;
 
@@ -42,8 +52,11 @@ class DayForecast {
   final List<HourForecast> upcoming;
 
   /// Meilleur créneau parmi [upcoming] ; null si aucune heure n'atteint 4 ou
-  /// si un orage est prévu.
+  /// si un orage est prévu ou l'accès interdit.
   final ClimbingWindow? window;
+
+  /// Accès interdit ce jour-là : on ne conseille aucun créneau.
+  final bool isClosed;
 
   bool get isGood => (window?.ccs ?? 0) >= goodScore;
 
@@ -59,8 +72,29 @@ class DayForecast {
       .where((h) => h.weather.isThunderstorm && daytimeFactor(h.time) == 1)
       .firstOrNull;
 
-  /// Première pluie à venir.
-  HourForecast? get rain => upcoming.where((h) => h.isRaining).firstOrNull;
+  /// Premier orage à venir, prévu ou pressenti.
+  HourForecast? get stormRisk =>
+      upcoming.where((h) => isStormy(h.weather)).firstOrNull;
+
+  /// La pluie qui compte pour grimper : la première après le début du créneau,
+  /// sinon la première après le séchage du matin.
+  HourForecast? get rain {
+    HourForecast? after(DateTime? from) => from == null
+        ? null
+        : upcoming
+              .where((h) => h.isRaining && !h.time.isBefore(from))
+              .firstOrNull;
+    return after(window?.start) ??
+        after(upcoming.where((h) => !h.isWet).firstOrNull?.time);
+  }
+
+  /// Plus fort risque de pluie (%) à partir du début du créneau.
+  double get rainRisk {
+    final from = window?.start;
+    return upcoming
+        .where((h) => from == null || !h.time.isBefore(from))
+        .fold(0, (max, h) => math.max(max, h.weather.precipitationProbability));
+  }
 
   Iterable<HourForecast> get climbing => hours.where(
     (h) => h.hour >= firstClimbingHour && h.hour <= lastClimbingHour,
@@ -95,6 +129,7 @@ class DayForecast {
 
   /// La journée en une phrase : « Mouillé jusqu'à 9 h, idéal de 11 h à 15 h ».
   String get sentence {
+    if (isClosed) return 'Accès interdit';
     if (upcoming.isEmpty) return 'Journée terminée';
 
     final storm = this.storm;
@@ -119,9 +154,15 @@ class DayForecast {
       );
     }
 
+    final stormRisk = this.stormRisk;
+    if (stormRisk != null) {
+      parts.add('orage possible vers ${hourText(stormRisk.hour)}');
+    }
     final rain = this.rain;
-    if (rain != null && !startsWet) {
+    if (rain != null) {
       parts.add('pluie vers ${hourText(rain.hour)}');
+    } else if (window != null && rainRisk >= rainRiskToTell) {
+      parts.add('risque de pluie ${rainRisk.round()}\u00a0%');
     }
 
     if (parts.isEmpty) parts.add('sec, mais conditions médiocres');
@@ -182,13 +223,15 @@ class SiteForecast {
             !h.time.isBefore(from))
           h,
     ];
+    final isClosed = site.isClosedOn(date);
     return DayForecast._(
       date,
       hours,
       upcoming,
-      DayForecast._stormIn(upcoming) != null
+      isClosed || DayForecast._stormIn(upcoming) != null
           ? null
           : scoring.bestWindow([for (final h in hours) h.score], from),
+      isClosed: isClosed,
     );
   }
 

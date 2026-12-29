@@ -18,9 +18,9 @@ void main() {
     Site? site,
     ClimberProfile profile = ClimberProfile.intermediate,
     DateTime? at,
-  }) => ScoringService(
-    profile: profile,
-  ).compute(w, site ?? limestone, at ?? _noon);
+  }) => ScoringService(profile: profile)
+      .computeHourly(w, site ?? limestone)
+      .firstWhere((r) => r.evaluatedAt == (at ?? _noon));
 
   group('Séchage', () {
     test('sans pluie : sec', () {
@@ -387,7 +387,6 @@ void main() {
       );
 
       expect(result.ccs, greaterThan(8));
-      expect(result.rating, 'excellent');
     });
 
     test('calcaire, 8 °C, 85 %, pluie hier : moins de 5', () {
@@ -403,8 +402,6 @@ void main() {
 
       expect(soon.drying.hoursToDry, inInclusiveRange(2, 4));
       expect(soon.ccs, lessThanOrEqualTo(4));
-      expect(soon.rating, 'wet');
-      expect(soon.summaryMessage, contains('sec vers'));
       expect(late.drying.hoursToDry, greaterThan(4));
       expect(late.ccs, lessThanOrEqualTo(2));
     });
@@ -413,7 +410,6 @@ void main() {
       final result = score(_day(rain: {0: 5}));
 
       expect(result.ccs, lessThanOrEqualTo(2));
-      expect(result.rating, 'wet');
     });
 
     test('la nuit, 0', () {
@@ -454,7 +450,6 @@ void main() {
         final result = score(_day(stormAt: const [2]), profile: profile);
 
         expect(result.ccs, 0);
-        expect(result.rating, 'dangerous');
         expect(result.thunderstormAlert, isTrue);
       }
     });
@@ -471,6 +466,24 @@ void main() {
       );
       expect(result.advice, contains('grande voie'));
       expect(result.advice, contains('20 h'));
+    });
+  });
+
+  group('Horizon de l’alerte', () {
+    for (final (hours, isAlert) in [(6, true), (7, false)]) {
+      test('orage dans $hours h : ${isAlert ? 'note à 0' : 'conseil'}', () {
+        final result = score(_day(stormAt: [hours]));
+        expect(result.thunderstormAlert, isAlert);
+        expect(result.ccs == 0, isAlert);
+      });
+    }
+
+    test('air instable et pluie probable : stabilité au plus à 2', () {
+      final result = score(
+        _day(cape: 2500, probabilities: {for (var h = 0; h < 24; h++) h: 60}),
+      );
+      expect(result.si, lessThanOrEqualTo(2));
+      expect(result.advice, startsWith('Orage possible'));
     });
   });
 
@@ -601,29 +614,5 @@ WeatherData _day({
         cape: cape,
       ),
   ];
-  return WeatherData(
-    temperature: temperature,
-    apparentTemperature: felt,
-    humidity: humidity,
-    precipitation24h: 0,
-    currentPrecipitation: rain[0] ?? 0,
-    uvIndex: 3,
-    windSpeed: windSpeed,
-    windDirection: windDirection,
-    directRadiation: directRadiation,
-    cloudCover: cloudCover,
-    precipitationProbability: probabilities[0] ?? 5,
-    weatherCode: stormAt.contains(0) ? 95 : 1,
-    tempMax: temperature + 3,
-    tempMin: temperature - 3,
-    daily: [
-      for (var d = -7; d < 16; d++)
-        DailyWeather(
-          date: DateTime(start.year, start.month, start.day + d),
-          tempMax: temperature + 3,
-          tempMin: temperature - 3,
-        ),
-    ],
-    hourly: hourly,
-  );
+  return WeatherData(hourly: hourly);
 }

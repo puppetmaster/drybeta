@@ -104,13 +104,17 @@ class DaysView extends StatelessWidget {
                 children: [
                   ConstrainedBox(
                     constraints: const BoxConstraints(minWidth: 28),
-                    child: cell(fr(day.best), isEnd: false, weight: 700),
+                    child: cell(
+                      day.isClosed ? 'Fermé' : fr(day.best),
+                      isEnd: false,
+                      weight: 700,
+                    ),
                   ),
                   const SizedBox(width: 6),
                   Expanded(
                     child: ExcludeSemantics(
                       child: LinearProgressIndicator(
-                        value: day.best / 10,
+                        value: day.isClosed ? 0 : day.best / 10,
                         minHeight: 8,
                         borderRadius: BorderRadius.circular(4),
                         backgroundColor: c.rule,

@@ -7,10 +7,15 @@ import 'package:meteogrimpe_app/services/solar_calculator.dart';
 /// Effets de la forme du site, moyennés sur ses orientations selon la part des
 /// voies ([Site.sectors]).
 class GeometryScore {
-  const GeometryScore(this.site, {this.solar = const SolarCalculator()});
+  GeometryScore(this.site, {this.solar = const SolarCalculator()});
 
   final Site site;
   final SolarCalculator solar;
+
+  // demandés plusieurs fois par heure de prévision
+  late final List<MapEntry<double, double>> _sectors = site.sectors.entries
+      .toList();
+  final Map<DateTime, SolarPosition> _sunAt = <DateTime, SolarPosition>{};
 
   /// Vitesse de séchage : 1,8 au sud, 0,5 au nord ; un dévers sèche plus vite.
   double get dryingEfficiency =>
@@ -47,8 +52,8 @@ class GeometryScore {
   }
 
   SolarPosition _sun(DateTime date) =>
-      solar.solarPosition(site.latitude, site.longitude, date);
+      _sunAt[date] ??= solar.solarPosition(site.latitude, site.longitude, date);
 
-  double _average(double Function(double azimuth) value) => site.sectors.entries
-      .fold(0, (sum, sector) => sum + value(sector.key) * sector.value);
+  double _average(double Function(double azimuth) value) =>
+      _sectors.fold(0, (sum, sector) => sum + value(sector.key) * sector.value);
 }

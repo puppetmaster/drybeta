@@ -13,10 +13,8 @@ class CCSResult {
     required this.fi,
     required this.ci,
     required this.si,
-    required this.rating,
     required this.thunderstormAlert,
     required this.limitingFactor,
-    required this.summaryMessage,
     required this.advice,
     required this.evaluatedAt,
     required this.profile,
@@ -38,10 +36,8 @@ class CCSResult {
   final double fi;
   final double ci;
   final double si;
-  final String rating;
   final bool thunderstormAlert;
   final String limitingFactor;
-  final String summaryMessage;
 
   /// Conseil selon le profil et ce qui limite la note.
   final String advice;

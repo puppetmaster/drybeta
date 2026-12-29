@@ -26,6 +26,8 @@ const Site testSite = Site(
 WeatherData testWeather({
   Map<int, double> rain = const {},
   Set<int> storms = const {},
+  double cape = 0,
+  double rainRisk = 5,
 }) {
   final hourly = [
     for (var h = -7 * 24; h < 16 * 24; h++)
@@ -35,42 +37,33 @@ WeatherData testWeather({
         humidity: 75 - 30 * _sun(h),
         precipitation: rain[h] ?? 0,
         uvIndex: 5 * _sun(h),
-        precipitationProbability: rain.containsKey(h) ? 85 : 5,
+        precipitationProbability: rain.containsKey(h) ? 85 : rainRisk,
         windSpeed: 9,
         windDirection: 220,
         directRadiation: 600 * _sun(h),
         weatherCode: storms.contains(h) ? 95 : 1,
+        cape: cape,
       ),
   ];
-  return WeatherData(
-    temperature: 13,
-    humidity: 55,
-    precipitation24h: 0,
-    currentPrecipitation: 0,
-    uvIndex: 3,
-    windSpeed: 9,
-    directRadiation: 300,
-    precipitationProbability: 5,
-    tempMax: 16,
-    tempMin: 9,
-    daily: const [],
-    hourly: hourly,
-  );
+  return WeatherData(hourly: hourly);
 }
 
 double _sun(int h) => math.max(0, math.sin((h % 24 - 6.5) / 14 * math.pi));
 
-/// Rend toujours [weather], ou échoue si elle est null.
+/// Rend [weather], ou la météo propre au lieu dans [byLatitude] ; échoue avec
+/// [error] si elle est null.
 class FakeWeather extends WeatherService {
-  FakeWeather(this.weather);
+  FakeWeather(this.weather, {this.byLatitude = const {}});
 
   WeatherData? weather;
+  final Map<double, WeatherData> byLatitude;
+  Exception error = const WeatherFetchException('Pas de réseau.');
   final List<(double, double)> calls = [];
 
   @override
   Future<WeatherData> fetchWeather(double lat, double lon) async {
     calls.add((lat, lon));
-    return weather ?? (throw const WeatherFetchException('Pas de réseau.'));
+    return byLatitude[lat] ?? weather ?? (throw error);
   }
 }
 

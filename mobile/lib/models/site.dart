@@ -1,6 +1,26 @@
 import 'dart:convert';
 import 'package:flutter/services.dart';
 
+/// Fermeture qui revient chaque année, bornes comprises : « 12-01 » à
+/// « 07-15 » passe par le jour de l'an.
+class Closure {
+  const Closure(this.from, this.to);
+
+  /// Mois et jour, « MM-JJ ».
+  final String from;
+  final String to;
+
+  bool contains(DateTime date) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    final day = '${two(date.month)}-${two(date.day)}';
+    final isAfterStart = day.compareTo(from) >= 0;
+    final isBeforeEnd = day.compareTo(to) <= 0;
+    return from.compareTo(to) <= 0
+        ? isAfterStart && isBeforeEnd
+        : isAfterStart || isBeforeEnd;
+  }
+}
+
 class Site {
   final String nom;
   final double latitude;
@@ -17,7 +37,12 @@ class Site {
   final String? minGrade;
   final String? maxGrade;
   final List<String> climbingType;
-  final String? remarks;
+
+  /// Restriction d'accès, à montrer sur la fiche ; null : aucune connue.
+  final String? accessNote;
+
+  /// Fermetures annuelles du site entier.
+  final List<Closure> closures;
 
   /// Part des voies par orientation ; null : inconnue.
   final Map<String, double>? sectorDistribution;
@@ -38,7 +63,8 @@ class Site {
     this.minGrade,
     this.maxGrade,
     required this.climbingType,
-    this.remarks,
+    this.accessNote,
+    this.closures = const [],
     this.sectorDistribution,
   });
 
@@ -59,11 +85,17 @@ class Site {
       minGrade: json['min_grade'] as String?,
       maxGrade: json['max_grade'] as String?,
       climbingType: List<String>.from(json['climbing_type'] as List),
-      remarks: json['remarks'] as String?,
+      accessNote: json['access_note'] as String?,
+      closures: [
+        for (final dates in json['closures'] as List? ?? const [])
+          Closure(dates[0] as String, dates[1] as String),
+      ],
       sectorDistribution: (json['sector_distribution'] as Map<String, dynamic>?)
           ?.map((key, value) => MapEntry(key, (value as num).toDouble())),
     );
   }
+
+  bool isClosedOn(DateTime date) => closures.any((c) => c.contains(date));
 
   /// Azimut → part des voies (total 1). Sans [sectorDistribution], les
   /// orientations se partagent les voies à égalité.
@@ -88,19 +120,19 @@ class Site {
     return result;
   }
 
-  static double _orientationToAzimuth(String orientation) {
-    const map = {
-      'nord': 0.0,
-      'nord-est': 45.0,
-      'est': 90.0,
-      'sud-est': 135.0,
-      'sud': 180.0,
-      'sud-ouest': 225.0,
-      'ouest': 270.0,
-      'nord-ouest': 315.0,
-    };
-    return map[orientation.toLowerCase()] ?? 180.0;
-  }
+  static const Map<String, double> azimuths = {
+    'nord': 0.0,
+    'nord-est': 45.0,
+    'est': 90.0,
+    'sud-est': 135.0,
+    'sud': 180.0,
+    'sud-ouest': 225.0,
+    'ouest': 270.0,
+    'nord-ouest': 315.0,
+  };
+
+  static double _orientationToAzimuth(String orientation) =>
+      azimuths[orientation.toLowerCase()] ?? 180.0;
 }
 
 Future<List<Site>> loadSites() async {

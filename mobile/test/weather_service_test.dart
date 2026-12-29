@@ -6,59 +6,7 @@ import 'package:http/testing.dart';
 import 'package:meteogrimpe_app/services/weather.dart';
 
 void main() {
-  group('WeatherData.empty', () {
-    test('initialise tous les champs a zero', () {
-      final weather = WeatherData.empty();
-
-      expect(weather.temperature, 0);
-      expect(weather.humidity, 0);
-      expect(weather.precipitation24h, 0);
-      expect(weather.currentPrecipitation, 0);
-      expect(weather.uvIndex, 0);
-      expect(weather.windSpeed, 0);
-      expect(weather.directRadiation, 0);
-      expect(weather.precipitationProbability, 0);
-      expect(weather.weatherCode, 0);
-      expect(weather.tempMax, 0);
-      expect(weather.tempMin, 0);
-      expect(weather.daily, isEmpty);
-      expect(weather.hourly, isEmpty);
-    });
-  });
-
   group('WeatherService.fetchWeather', () {
-    test('extrait la precipitation courante depuis l heure actuelle', () async {
-      final now = DateTime(2026, 4, 23, 14);
-      final service = WeatherService(
-        client: MockClient((_) async => http.Response(_jsonPayload(now), 200)),
-        now: () => now,
-      );
-
-      final weather = await service.fetchWeather(47.0, 6.0);
-
-      expect(weather.currentPrecipitation, 0.7);
-      expect(weather.uvIndex, 5.8);
-      expect(weather.precipitationProbability, 40);
-      expect(weather.weatherCode, 95);
-      expect(weather.isThunderstorm, isTrue);
-      expect(weather.apparentTemperature, 16);
-      expect(weather.windDirection, 250);
-      expect(weather.cloudCover, 30);
-      expect(weather.hourly.last.cape, 900);
-    });
-
-    test('cumule correctement les 24 dernieres heures', () async {
-      final now = DateTime(2026, 4, 23, 14);
-      final service = WeatherService(
-        client: MockClient((_) async => http.Response(_jsonPayload(now), 200)),
-        now: () => now,
-      );
-
-      final weather = await service.fetchWeather(47.0, 6.0);
-
-      expect(weather.precipitation24h, closeTo(3.4, 0.0001));
-    });
-
     test('parse une reponse valide', () async {
       final now = DateTime(2026, 4, 23, 14);
       final service = WeatherService(
@@ -72,39 +20,23 @@ void main() {
           expect(hourly, isNot(contains('thunderstorm_probability')));
           return http.Response(_jsonPayload(now), 200);
         }),
-        now: () => now,
       );
 
       final weather = await service.fetchWeather(47.0, 6.0);
 
-      expect(weather.temperature, 18.5);
-      expect(weather.humidity, 55);
-      expect(weather.windSpeed, 12);
-      expect(weather.directRadiation, 650);
-      expect(weather.uvIndex, 5.8);
-      expect(weather.tempMax, 22);
-      expect(weather.tempMin, 9);
-      expect(weather.daily, hasLength(3));
       expect(weather.hourly, hasLength(49));
+      final last = weather.hourly.last;
+      expect(last.time, now);
+      expect(last.temperature, 18.5);
+      expect(last.humidity, 55);
+      expect(last.precipitation, 0.7);
+      expect(last.precipitationProbability, 40);
+      expect(last.windSpeed, 12);
+      expect(last.directRadiation, 650);
+      expect(last.uvIndex, 5.8);
+      expect(last.cape, 900);
+      expect(last.isThunderstorm, isTrue);
     });
-
-    test(
-      'les extremes du jour sont ceux d aujourd hui, pas du premier jour passe',
-      () async {
-        final now = DateTime(2026, 4, 24, 14);
-        final service = WeatherService(
-          client: MockClient(
-            (_) async => http.Response(_jsonPayload(now), 200),
-          ),
-          now: () => now,
-        );
-
-        final weather = await service.fetchWeather(47.0, 6.0);
-
-        expect(weather.tempMax, 23);
-        expect(weather.tempMin, 10);
-      },
-    );
 
     test('leve une exception en cas de timeout', () async {
       final service = WeatherService(
@@ -124,14 +56,6 @@ void main() {
     test('tolere des variables horaires absentes ou nulles', () async {
       final now = DateTime(2026, 4, 23, 14);
       final payload = jsonEncode(<String, dynamic>{
-        'current': <String, dynamic>{
-          'time': _formatHour(now),
-          'temperature_2m': 17.0,
-          'relative_humidity_2m': 61,
-          'precipitation': 0.0,
-          'uv_index': 3.2,
-          'wind_speed_10m': 9.0,
-        },
         'hourly': <String, dynamic>{
           'time': <String>[
             _formatHour(now.subtract(const Duration(hours: 1))),
@@ -146,29 +70,41 @@ void main() {
           'direct_radiation': <double?>[null, null],
           'wind_speed_10m': <double>[8.0, 9.0],
         },
-        'daily': <String, dynamic>{
-          'time': <String>['2026-04-23'],
-          'temperature_2m_max': <double>[20],
-          'temperature_2m_min': <double>[8],
-        },
       });
 
       final service = WeatherService(
         client: MockClient((_) async => http.Response(payload, 200)),
-        now: () => now,
       );
 
       final weather = await service.fetchWeather(47.0, 6.0);
 
-      expect(weather.temperature, 17.0);
-      expect(weather.humidity, 61.0);
-      expect(weather.windSpeed, 9.0);
-      expect(weather.uvIndex, 3.2);
-      expect(weather.directRadiation, 0.0);
-      expect(weather.precipitationProbability, 35.0);
-      expect(weather.weatherCode, 0);
-      expect(weather.daily.single.tempMax, 20.0);
       expect(weather.hourly, hasLength(2));
+      expect(weather.hourly.first.uvIndex, 0);
+      expect(weather.hourly.last.precipitationProbability, 35);
+      expect(weather.hourly.last.weatherCode, 0);
+    });
+
+    test('écarte les heures sans température, humidité ou pluie', () async {
+      final now = DateTime(2026, 4, 23, 14);
+      final payload = jsonEncode(<String, dynamic>{
+        'hourly': <String, dynamic>{
+          'time': [
+            for (var h = 0; h < 5; h++)
+              _formatHour(now.add(Duration(hours: h))),
+          ],
+          'temperature_2m': <double?>[16, null, 16, 16, 16],
+          'relative_humidity_2m': <double?>[60, 60, null, 60, 60],
+          // tableau plus court que les autres
+          'precipitation': <double?>[0, 0, 0, null],
+        },
+      });
+      final service = WeatherService(
+        client: MockClient((_) async => http.Response(payload, 200)),
+      );
+
+      final weather = await service.fetchWeather(47.0, 6.0);
+
+      expect(weather.hourly.single.time, now);
     });
   });
 }
@@ -206,18 +142,6 @@ String _jsonPayload(DateTime now) {
   uvIndexes[48] = 5.8;
 
   return jsonEncode(<String, dynamic>{
-    'current': <String, dynamic>{
-      'time': _formatHour(now),
-      'temperature_2m': 18.5,
-      'relative_humidity_2m': 55,
-      'precipitation': 0.7,
-      'uv_index': 5.8,
-      'wind_speed_10m': 12,
-      'direct_radiation': 650,
-      'apparent_temperature': 16,
-      'wind_direction_10m': 250,
-      'cloud_cover': 30,
-    },
     'hourly': <String, dynamic>{
       'time': times,
       'temperature_2m': temperatures,
@@ -229,11 +153,6 @@ String _jsonPayload(DateTime now) {
       'direct_radiation': directRadiations,
       'wind_speed_10m': windSpeeds,
       'cape': List<double>.filled(49, 900),
-    },
-    'daily': <String, dynamic>{
-      'time': <String>['2026-04-23', '2026-04-24', '2026-04-25'],
-      'temperature_2m_max': <double>[22, 23, 24],
-      'temperature_2m_min': <double>[9, 10, 11],
     },
   });
 }

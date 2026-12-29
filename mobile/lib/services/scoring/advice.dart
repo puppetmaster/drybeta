@@ -20,13 +20,6 @@ String hourLabel(DateTime time, DateTime from) {
   return '${days[time.weekday - 1]} ${time.day}, ${time.hour} h';
 }
 
-String dryingLabel(DryingState drying, DateTime from) {
-  if (!drying.isWet) return 'sec';
-  final dryAt = drying.dryAt;
-  if (dryAt == null) return 'pas sec avant la fin des prévisions';
-  return 'sec vers ${hourLabel(dryAt, from)}';
-}
-
 /// Conseil court : le danger d'abord, puis ce qui limite la note.
 String adviceFor({
   required ClimberProfile profile,

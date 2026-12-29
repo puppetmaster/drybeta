@@ -10,6 +10,11 @@ Une version se publie en datant sa section : voir [docs/PUBLICATION.md](docs/PUB
 - « Voir toute la météo » : graphiques heure par heure, séchage du rocher sur 12 jours, détail du calcul de la note et tableau à 16 jours.
 - Recherche unique par site, village ou lieu. Tous les sites s'ouvrent, favoris ou non. Elle remplace les onglets Sites et Météo.
 - « Autour de moi » range les sites par distance, chacun avec sa propre météo. L'appli ne demande plus la position au lancement.
+- Restrictions d'accès affichées sur la fiche (biotope, chasse) ; un site fermé n'est jamais conseillé.
+- L'accueil annonce un orage possible, le risque de pluie et la pluie qui suit le créneau conseillé.
+- Sans réseau, la météo déjà chargée reste affichée, avec son âge. L'accueil s'ouvre sans attendre tous les favoris.
+- Position de 22 sites corrigée : ils recevaient la météo d'un autre endroit, jusqu'à 80 km. Surgy passe en calcaire.
+- Crédits des données météo et licences dans les réglages.
 - Réglages : choix du profil (Débutant, Intermédiaire, Confirmé, Bloc, Grande voie).
 - « Autour de moi » passe par la localisation intégrée à Android, sans les services Google.
 - Nouvelle icône : une goutte et une montagne.

@@ -43,6 +43,23 @@ class SettingsSheet extends StatelessWidget {
                   selected: mode == themeService.themeMode,
                   onTap: () => themeService.setThemeMode(mode),
                 ),
+              const SizedBox(height: 16),
+              _title(context, 'À propos'),
+              const Text(
+                'Météo : Open-Meteo.com. Lieux : GeoNames, par Open-Meteo. '
+                'Données sous licence CC BY 4.0.\n'
+                'Les notes sont des estimations : juge toujours sur place.',
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton(
+                onPressed: () => showLicensePage(
+                  context: context,
+                  applicationName: 'DryBeta',
+                  applicationLegalese:
+                      'Logiciel libre, sous licence GPL 3.0 ou ultérieure.',
+                ),
+                child: const Text('Voir les licences'),
+              ),
             ],
           ),
         ),

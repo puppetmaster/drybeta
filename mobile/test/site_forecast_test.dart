@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meteogrimpe_app/models/climber_profile.dart';
+import 'package:meteogrimpe_app/models/site.dart';
 import 'package:meteogrimpe_app/services/site_forecast.dart';
 import 'package:meteogrimpe_app/services/weather.dart';
 
@@ -12,10 +13,18 @@ void main() {
   SiteForecast forecast({
     Map<int, double> rain = const {},
     Set<int> storms = const {},
+    double cape = 0,
+    double rainRisk = 5,
+    Site site = testSite,
     DateTime? now,
   }) => SiteForecast(
-    site: testSite,
-    weather: testWeather(rain: rain, storms: storms),
+    site: site,
+    weather: testWeather(
+      rain: rain,
+      storms: storms,
+      cape: cape,
+      rainRisk: rainRisk,
+    ),
     profile: ClimberProfile.intermediate,
     now: now ?? testNow,
   );
@@ -83,7 +92,49 @@ void main() {
     expect(day.dryHours, 0);
   });
 
+  test('mouillé le matin, averse le soir : la seconde est annoncée', () {
+    final day = forecast(rain: {29: 2, 30: 2, 42: 6}).days[1];
+
+    expect(_plain(day.sentence), startsWith('Mouillé jusqu’à'));
+    expect(_plain(day.sentence), endsWith('pluie vers 18 h'));
+  });
+
+  test('risque de pluie élevé : la phrase le dit', () {
+    final f = forecast(rainRisk: 60);
+
+    expect(_plain(f.days[1].sentence), endsWith('risque de pluie 60 %'));
+  });
+
+  test('accès interdit : aucun créneau, la note des heures reste', () {
+    const closed = Site(
+      nom: 'Fermée',
+      latitude: 47.13,
+      longitude: 4.78,
+      rockType: 'limestone',
+      wallOrientations: ['sud'],
+      wallAngle: 90,
+      windExposure: 'moderate',
+      department: '21',
+      town: 'Dijon',
+      climbingType: ['sportive'],
+      closures: [Closure('12-01', '04-18')],
+    );
+    final f = forecast(site: closed);
+
+    expect(f.days[0].sentence, 'Accès interdit');
+    expect(f.days[0].window, isNull);
+    expect(f.days[0].isGood, isFalse);
+    expect(f.days[0].best, greaterThan(goodScore));
+    expect(f.days[1].isGood, isTrue);
+  });
+
   group('Orage', () {
+    test('pressenti : annoncé même si la note reste bonne', () {
+      final day = forecast(cape: 2500, rainRisk: 60).days[1];
+
+      expect(_plain(day.sentence), contains('rage possible vers 6 h'));
+    });
+
     test('ferme toute la journée, même le matin', () {
       final f = forecast(storms: {24 + 18});
 
@@ -113,17 +164,6 @@ void main() {
     final f = SiteForecast(
       site: testSite,
       weather: WeatherData(
-        temperature: 13,
-        humidity: 55,
-        precipitation24h: 0,
-        currentPrecipitation: 0,
-        uvIndex: 3,
-        windSpeed: 9,
-        directRadiation: 300,
-        precipitationProbability: 5,
-        tempMax: 16,
-        tempMin: 9,
-        daily: const [],
         hourly: [
           for (final h in weather.hourly)
             if (h.time.day != 19 || h.time.hour != 2) h,

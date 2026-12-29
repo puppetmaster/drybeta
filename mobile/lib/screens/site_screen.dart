@@ -76,6 +76,7 @@ class _SiteScreenState extends State<SiteScreen> {
                     color: c.ink,
                   ),
                 ),
+                if (_site.accessNote case final note?) _AccessNote(note),
                 if (forecast == null || day == null)
                   _Missing(
                     error: _controller.errorFor(_site.nom),
@@ -98,7 +99,17 @@ class _SiteScreenState extends State<SiteScreen> {
         ? day.sentence
         : '${capitalize(weekday(day.date))} : ${_lowerFirst(day.sentence)}';
 
+    final error = _controller.errorFor(_site.nom);
+
     return [
+      if (error != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 14, 24, 0),
+          child: Text(
+            '$error ${_controller.weatherAgeOf(_site)}.',
+            style: archivo(15, weight: 600),
+          ),
+        ),
       Padding(
         padding: const EdgeInsets.fromLTRB(24, 14, 24, 10),
         child: Text(sentence, style: archivo(16, weight: 600)),
@@ -123,7 +134,9 @@ class _SiteScreenState extends State<SiteScreen> {
               child: Semantics(
                 liveRegion: true,
                 child: Text(
-                  selected.score.advice,
+                  day.isClosed
+                      ? 'Accès interdit ce jour-là : choisis un autre site.'
+                      : selected.score.advice,
                   style: archivo(18, weight: 700, height: 1.25),
                 ),
               ),
@@ -317,8 +330,9 @@ class _Scene extends StatelessWidget {
       ? items.join()
       : '${items.sublist(0, items.length - 1).join(', ')} et ${items.last}';
 
-  /// Un mot pour l'heure : le danger, puis l'eau, puis la note.
+  /// Un mot pour l'heure : l'interdiction, le danger, puis l'eau, puis la note.
   String _word(HourForecast h) {
+    if (site.isClosedOn(h.time)) return 'Accès interdit';
     if (h.score.thunderstormAlert) return 'Orage proche';
     if (h.isRaining) return 'Pluie';
     if (h.isWet) {
@@ -331,6 +345,39 @@ class _Scene extends StatelessWidget {
     if (h.score.ccs >= 8) return 'Excellent';
     if (h.score.ccs >= goodScore) return 'Bon';
     return h.score.ccs >= 4 ? 'Acceptable' : 'Médiocre';
+  }
+}
+
+/// Restriction d'accès, avant toute note.
+class _AccessNote extends StatelessWidget {
+  const _AccessNote(this.note);
+
+  final String note;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.dry;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        border: Border.all(color: c.onGround, width: 2),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.warning_amber_rounded, color: c.onGround, size: 24),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              '$note Vérifie sur place : les dates peuvent changer.',
+              style: archivo(15, weight: 600, height: 1.3),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 

@@ -14,7 +14,6 @@ import 'package:meteogrimpe_app/services/scoring/season_service.dart';
 import 'package:meteogrimpe_app/services/scoring/si_calculator.dart';
 import 'package:meteogrimpe_app/services/solar_calculator.dart';
 import 'package:meteogrimpe_app/services/weather.dart';
-import 'package:meteogrimpe_app/utils/app_utils.dart';
 
 export 'package:meteogrimpe_app/services/scoring/score_result.dart';
 
@@ -27,16 +26,6 @@ class ScoringService {
 
   final ClimberProfile profile;
   final SolarCalculator _solar;
-
-  /// Note des conditions actuelles.
-  CCSResult compute(WeatherData w, Site site, DateTime date) {
-    final hour = DateTime(date.year, date.month, date.day, date.hour);
-    return _Evaluator(w, site, profile, _solar).evaluate(
-      w.currentAt(hour),
-      w.hourly.lastIndexWhere((item) => !item.time.isAfter(date)),
-      date,
-    );
-  }
 
   /// Note de chaque heure de [WeatherData.hourly], dans le même ordre.
   List<CCSResult> computeHourly(WeatherData w, Site site) {
@@ -211,11 +200,6 @@ class _Evaluator {
     if (thunderstormAlert) ccs = 0;
     ccs = clampScore(ccs);
 
-    final rating = thunderstormAlert
-        ? 'dangerous'
-        : isWet
-        ? 'wet'
-        : ratingFromScore(ccs);
     final dayFactor = daytimeFactor(date);
     ccs *= dayFactor;
 
@@ -231,17 +215,8 @@ class _Evaluator {
       fi: _round1(fi),
       ci: _round1(ci),
       si: _round1(si),
-      rating: rating,
       thunderstormAlert: thunderstormAlert,
       limitingFactor: limitingFactor,
-      summaryMessage: _summary(
-        rating: rating,
-        limitingFactor: limitingFactor,
-        thunderstormAlert: thunderstormAlert,
-        isRaining: isRaining,
-        drying: state,
-        date: date,
-      ),
       advice: adviceFor(
         profile: profile,
         season: season,
@@ -313,26 +288,6 @@ class _Evaluator {
       }
       return hours;
     });
-  }
-
-  String _summary({
-    required String rating,
-    required String limitingFactor,
-    required bool thunderstormAlert,
-    required bool isRaining,
-    required DryingState drying,
-    required DateTime date,
-  }) {
-    if (thunderstormAlert) return '⛔ ORAGE DÉTECTÉ — Ne pas grimper';
-    if (isRaining) {
-      return '🌧️ IL PLEUT ACTUELLEMENT : grimpe fortement déconseillée';
-    }
-    if (drying.isWet) return '💧 Rocher mouillé : ${dryingLabel(drying, date)}';
-
-    final label = getRatingText(rating);
-    return limitingFactor.isEmpty
-        ? '$label : conditions globalement favorables.'
-        : '$label : ce qui limite la note, ${criterionLabels[limitingFactor]}.';
   }
 
   String _lowest(Map<String, double> scores) =>

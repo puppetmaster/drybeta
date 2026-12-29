@@ -42,7 +42,6 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
   final ProfileService profileService;
 
   static const Duration _weatherCacheTtl = Duration(minutes: 30);
-  static const Duration _lifecycleRefreshCooldown = Duration(minutes: 15);
   static const Duration _pauseBetweenRequests = Duration(milliseconds: 300);
 
   /// Sites proches dont la météo est chargée d'office : Open-Meteo limite le
@@ -67,14 +66,14 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
   bool _isSearchingPlaces = false;
   bool _isLocating = false;
   bool _disposed = false;
-  DateTime? _lastSync;
   String? _errorMessage;
   String? _placeErrorMessage;
 
   /// Tous les sites, par ordre alphabétique.
   List<Site> get sites => List<Site>.unmodifiable(_sites);
 
-  bool get hasFavorites => _favorites.isNotEmpty;
+  /// Un favori retiré des données ne compte plus.
+  bool get hasFavorites => _favoriteSites.isNotEmpty;
 
   bool get isLoading => _isLoading;
 
@@ -145,7 +144,8 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
       final forecast = forecastFor(site)?.days.elementAtOrNull(day);
       final window = forecast?.window;
       return (
-        forecast?.best ?? -1,
+        // un site interdit passe après tous les autres
+        forecast == null || forecast.isClosed ? -1 : forecast.best,
         window == null ? 0 : window.end.difference(window.start).inHours,
       );
     }
@@ -177,7 +177,6 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
         ..sort((a, b) => a.nom.compareTo(b.nom));
       _favorites = await _favoritesService.loadFavorites();
       await profileService.load();
-      await _fetchFavorites();
       _initialized = true;
     } catch (_) {
       _errorMessage = 'Impossible de charger les sites.';
@@ -185,6 +184,8 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
       _isLoading = false;
       _notifyListeners();
     }
+    // l'accueil s'affiche déjà ; chaque site se remplit à son tour
+    if (_initialized) await _refreshFavorites(force: false);
   }
 
   /// Recharge la météo des favoris.
@@ -202,28 +203,30 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _fetchFavorites({bool force = false}) async {
-    await _fetchInTurn(_favoriteSites, force: force);
-    _lastSync = DateTime.now();
-  }
+  Future<void> _fetchFavorites({bool force = false}) =>
+      _fetchInTurn(_favoriteSites, force: force);
 
   Future<void> _fetchInTurn(List<Site> sites, {bool force = false}) async {
     for (var i = 0; i < sites.length; i++) {
-      if (i > 0) await Future<void>.delayed(_pauseBetweenRequests);
       if (_disposed) return;
+      if (!force && _isFresh(sites[i])) continue;
       await loadWeather(sites[i], force: force);
+      if (i < sites.length - 1) {
+        await Future<void>.delayed(_pauseBetweenRequests);
+      }
     }
   }
 
   /// Charge la météo de [site] si elle manque ou date de plus de 30 minutes.
   Future<void> loadWeather(Site site, {bool force = false}) {
-    final lastFetch = _weatherFetchTimeBySite[site.nom];
-    if (!force &&
-        lastFetch != null &&
-        DateTime.now().difference(lastFetch) < _weatherCacheTtl) {
-      return Future<void>.value();
-    }
+    if (!force && _isFresh(site)) return Future<void>.value();
     return _requests[site.nom] ??= _fetchWeather(site);
+  }
+
+  bool _isFresh(Site site) {
+    final loadedAt = _weatherFetchTimeBySite[site.nom];
+    return loadedAt != null &&
+        DateTime.now().difference(loadedAt) < _weatherCacheTtl;
   }
 
   Future<void> _fetchWeather(Site site) async {
@@ -237,11 +240,11 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
       );
       _weatherFetchTimeBySite[site.nom] = DateTime.now();
       _errorBySite.remove(site.nom);
-    } on WeatherFetchException catch (error) {
-      _weatherBySite.remove(site.nom);
-      _forecastBySite.remove(site.nom);
-      _weatherFetchTimeBySite.remove(site.nom);
-      _errorBySite[site.nom] = error.message;
+    } catch (error) {
+      // la météo déjà chargée reste : au pied de la falaise, le réseau manque
+      _errorBySite[site.nom] = error is WeatherFetchException
+          ? error.message
+          : 'Impossible de contacter le service météo.';
     } finally {
       _requests.remove(site.nom);
       _notifyListeners();
@@ -335,20 +338,25 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
     _notifyListeners();
   }
 
+  /// Âge de la météo des favoris : celui de la plus ancienne.
   String lastSyncLabel() {
-    final sync = _lastSync;
-    if (sync == null) {
-      return 'Chargement de la météo';
-    }
+    final times = [
+      for (final site in _favoriteSites) ?_weatherFetchTimeBySite[site.nom],
+    ]..sort();
+    return _ageLabel(times.firstOrNull);
+  }
 
-    final diff = DateTime.now().difference(sync);
-    if (diff.inMinutes < 1) {
-      return 'Météo à jour';
-    }
-    if (diff.inHours < 1) {
-      return 'Météo chargée il y a ${diff.inMinutes} min';
-    }
-    return 'Météo chargée à ${sync.hour} h ${_twoDigits(sync.minute)}';
+  /// Âge de la météo d'un site.
+  String weatherAgeOf(Site site) =>
+      _ageLabel(_weatherFetchTimeBySite[site.nom]);
+
+  String _ageLabel(DateTime? loadedAt) {
+    if (loadedAt == null) return 'Météo pas encore chargée';
+    final age = DateTime.now().difference(loadedAt);
+    if (age.inMinutes < 1) return 'Météo à jour';
+    if (age.inHours < 1) return 'Météo chargée il y a ${age.inMinutes} min';
+    if (age.inDays < 1) return 'Météo chargée il y a ${age.inHours} h';
+    return 'Météo chargée il y a ${age.inDays} j';
   }
 
   @override
@@ -358,11 +366,6 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
     }
     // l'heure a pu changer : les écrans se recalculent
     _notifyListeners();
-    final lastSync = _lastSync;
-    if (lastSync != null &&
-        DateTime.now().difference(lastSync) < _lifecycleRefreshCooldown) {
-      return;
-    }
     unawaited(_refreshFavorites(force: false));
   }
 
@@ -382,8 +385,6 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
       notifyListeners();
     }
   }
-
-  String _twoDigits(int value) => value.toString().padLeft(2, '0');
 }
 
 Future<List<Site>> loadSitesFromAssets() => loadSites();
