@@ -56,9 +56,9 @@ Settings › Rules : demander une PR et la réussite de `verifier` avant la fusi
 
 `io.github.puppetmaster.drybeta` (`mobile/android/app/build.gradle.kts`), choisi avant la première version. Après publication, le changer donnerait une autre application, sans mise à jour possible.
 
-## À décider avant la première version
+## Icône
 
-- **Icône** : `mobile/assets/icon/app_icon.png` manque, l'application a l'icône donnée par Flutter.
+Les dessins sont les SVG de `mobile/assets/icon/`. Après une retouche, refaire les PNG du même nom en 1024 × 1024, puis lancer `fvm dart run flutter_launcher_icons` dans `mobile/`. Annuler ensuite ce que cet outil change dans `project.pbxproj` : il y abîme un réglage iOS.
 
 ## Changer de version de Flutter
 
