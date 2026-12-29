@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:meteogrimpe_app/services/scoring/season_service.dart';
 
 /// Poids des quatre critères dans la note.
@@ -47,9 +45,9 @@ class ScoringWeights {
     required double si,
   }) => rdi * dryness + fi * friction + ci * comfort + si * stability;
 
-  /// Note maximale permise : une moyenne rattraperait un critère rédhibitoire.
-  /// Le critère qui compte peu pour ce profil plafonne moins.
-  double ceiling({
+  /// Note maximale permise par chaque critère : une moyenne rattraperait un
+  /// critère rédhibitoire. Celui qui compte peu pour ce profil plafonne moins.
+  Map<String, double> ceilings({
     required double rdi,
     required double fi,
     required double ci,
@@ -57,11 +55,11 @@ class ScoringWeights {
   }) {
     double cap(double score, double weight, double referenceWeight) =>
         score + _worstCriterionMargin * referenceWeight / weight;
-    return <double>[
-      cap(rdi, dryness, reference.dryness),
-      cap(fi, friction, reference.friction),
-      cap(ci, comfort, reference.comfort),
-      cap(si, stability, reference.stability),
-    ].reduce(math.min);
+    return <String, double>{
+      'RDI': cap(rdi, dryness, reference.dryness),
+      'FI': cap(fi, friction, reference.friction),
+      'CI': cap(ci, comfort, reference.comfort),
+      'SI': cap(si, stability, reference.stability),
+    };
   }
 }

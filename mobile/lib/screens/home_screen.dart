@@ -1,11 +1,29 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:meteogrimpe_app/controllers/site_controller.dart';
-import 'package:meteogrimpe_app/screens/site_detail.dart';
+import 'package:meteogrimpe_app/models/site.dart';
+import 'package:meteogrimpe_app/screens/search_screen.dart';
+import 'package:meteogrimpe_app/screens/site_screen.dart';
+import 'package:meteogrimpe_app/services/site_forecast.dart';
 import 'package:meteogrimpe_app/services/theme_service.dart';
-import 'package:meteogrimpe_app/utils/app_utils.dart';
+import 'package:meteogrimpe_app/theme/dry_theme.dart';
+import 'package:meteogrimpe_app/utils/format.dart';
+import 'package:meteogrimpe_app/widgets/choice_tabs.dart';
+import 'package:meteogrimpe_app/widgets/rock_scene.dart';
 import 'package:meteogrimpe_app/widgets/settings_sheet.dart';
-import 'package:meteogrimpe_app/widgets/site_card.dart';
+import 'package:meteogrimpe_app/widgets/site_row.dart';
 
+/// Nombre de jours proposés à l'accueil et dans la météo détaillée.
+const int plannedDays = 5;
+
+/// « Auj. », puis « Dim. », « Lun. »…
+List<String> dayTabLabels(DateTime now) => [
+  'Auj.',
+  for (var d = 1; d < plannedDays; d++)
+    capitalize(shortWeekday(DateTime(now.year, now.month, now.day + d))),
+];
+
+/// Où grimper : le meilleur favori du jour, puis les autres.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     required this.controller,
@@ -21,414 +39,431 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  /// Jour choisi ; null : aujourd'hui, ou demain une fois la nuit tombée.
+  int? _chosenDay;
+
+  SiteController get _controller => widget.controller;
+
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _initializeHome();
-    });
-  }
-
-  Future<void> _initializeHome() async {
-    await widget.controller.initialize();
-    if (!mounted) {
-      return;
-    }
-    if (widget.controller.selectedPlaceWeather == null &&
-        !widget.controller.isLoadingPlaceWeather) {
-      await widget.controller.loadCurrentLocationWeather();
-    }
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _controller.initialize(),
+    );
   }
 
   @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: widget.controller,
-      builder: (context, _) {
-        final controller = widget.controller;
-        final favorites = controller.filteredSites;
-        final theme = Theme.of(context);
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _controller,
+    builder: (context, _) {
+      final c = context.dry;
+      final now = _controller.now;
+      final day = _chosenDay ?? (now.hour >= lastClimbingHour ? 1 : 0);
 
-        return Scaffold(
-          appBar: AppBar(
-            leading: IconButton(
-              onPressed: () => _showSettingsSheet(context),
-              tooltip: 'Réglages',
-              icon: const Icon(Icons.menu_rounded),
-            ),
-            title: const Text('Mes Favoris'),
-            bottom: PreferredSize(
-              preferredSize: const Size.fromHeight(24),
-              child: Padding(
-                padding: const EdgeInsets.only(left: 16, right: 16, bottom: 8),
-                child: Row(
-                  children: [
-                    Icon(
-                      controller.errorMessage == null
-                          ? Icons.check_circle_outline
-                          : Icons.error_outline,
-                      size: 14,
-                      color: controller.errorMessage == null
-                          ? theme.colorScheme.primary
-                          : theme.colorScheme.secondary,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      controller.errorMessage ?? controller.lastSyncLabel(),
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: controller.errorMessage == null
-                            ? theme.colorScheme.primary
-                            : theme.colorScheme.secondary,
+      return AnnotatedRegion<SystemUiOverlayStyle>(
+        value: Theme.of(context).brightness == Brightness.dark
+            ? SystemUiOverlayStyle.light
+            : SystemUiOverlayStyle.dark,
+        child: Scaffold(
+          backgroundColor: c.sky,
+          body: SafeArea(
+            bottom: false,
+            child: Column(
+              children: [
+                Expanded(
+                  child: ColoredBox(
+                    color: c.ground,
+                    child: RefreshIndicator(
+                      onRefresh: _controller.refresh,
+                      child: ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.only(bottom: 16),
+                        children: _content(day, now),
                       ),
                     ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          body: controller.isLoading
-              ? const Center(child: CircularProgressIndicator())
-              : RefreshIndicator(
-                  onRefresh: controller.refresh,
-                  child: ListView.builder(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.only(top: 8, bottom: 24),
-                    itemCount: favorites.isEmpty ? 2 : favorites.length + 1,
-                    itemBuilder: (context, index) {
-                      if (index == 0) {
-                        return _CurrentLocationSummaryCard(
-                          controller: controller,
-                        );
-                      }
-
-                      if (favorites.isEmpty) {
-                        return const Padding(
-                          padding: EdgeInsets.only(top: 96),
-                          child: _EmptyFavoritesState(),
-                        );
-                      }
-
-                      final site = favorites[index - 1];
-                      return SiteCard(
-                        site: site,
-                        isFavorite: controller.isFavorite(site.nom),
-                        isLoading: controller.isLoadingSite(site.nom),
-                        score: controller.scoreFor(site.nom),
-                        weather: controller.weatherFor(site.nom),
-                        onFavoriteToggle: () => controller.toggleFavorite(site),
-                        onTap: () {
-                          final score = controller.scoreFor(site.nom);
-                          final weather = controller.weatherFor(site.nom);
-                          if (score == null || weather == null) {
-                            return;
-                          }
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => SiteDetailScreen(
-                                site: site,
-                                score: score,
-                                weather: weather,
-                              ),
-                            ),
-                          );
-                        },
-                      );
-                    },
                   ),
                 ),
-        );
-      },
-    );
-  }
-
-  Future<void> _showSettingsSheet(BuildContext context) {
-    return showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (_) => SettingsSheet(
-        profileService: widget.controller.profileService,
-        themeService: widget.themeService,
-      ),
-    );
-  }
-}
-
-class _CurrentLocationSummaryCard extends StatelessWidget {
-  const _CurrentLocationSummaryCard({required this.controller});
-
-  final SiteController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final place = controller.selectedPlace;
-    final weather = controller.selectedPlaceWeather;
-    final score = controller.selectedPlaceScore;
-    final nearestSite = controller.selectedPlaceNearestSite;
-
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: theme.colorScheme.outline),
-      ),
-      child: controller.isLoadingPlaceWeather
-          ? const SizedBox(
-              height: 76,
-              child: Center(child: CircularProgressIndicator()),
-            )
-          : weather == null || place == null
-          ? _LocationFallback(
-              message:
-                  controller.placeErrorMessage ??
-                  'Active la position pour afficher la météo locale.',
-              onPressed: controller.loadCurrentLocationWeather,
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Expanded(
-                      child: Row(
-                        children: [
-                          Text(
-                            'Autour de moi',
-                            style: TextStyle(
-                              color: theme.textTheme.bodySmall?.color,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.8,
-                            ),
-                          ),
-                          if (place.subtitle.isNotEmpty) ...[
-                            const SizedBox(width: 8),
-                            Flexible(
-                              child: Text(
-                                place.subtitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.textTheme.bodySmall?.color,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: controller.loadCurrentLocationWeather,
-                      icon: const Icon(Icons.refresh_rounded),
-                      color: theme.textTheme.bodySmall?.color,
-                      visualDensity: VisualDensity.compact,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints.tightFor(
-                        width: 28,
-                        height: 28,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    Icon(
-                      getWeatherIconFromWeather(weather),
-                      size: 24,
-                      color: theme.colorScheme.onSurface,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      '${weather.temperature.round()}°',
-                      style: TextStyle(
-                        color: theme.colorScheme.onSurface,
-                        fontSize: 30,
-                        fontWeight: FontWeight.w800,
-                        height: 1,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        getWeatherLabelFromWeather(weather),
-                        style: TextStyle(
-                          color: theme.textTheme.bodySmall?.color,
-                          fontSize: 12,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    if (score != null)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: getRatingColor(
-                            score.rating,
-                          ).withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          '${score.ccs.toStringAsFixed(1)}/10',
-                          style: TextStyle(
-                            color: getRatingColor(score.rating),
-                            fontSize: 12,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    _SummaryChip(
-                      label: 'Vent',
-                      value: '${weather.windSpeed.round()} km/h',
-                    ),
-                    _SummaryChip(
-                      label: 'Humidité',
-                      value: '${weather.humidity.round()}%',
-                    ),
-                    _SummaryChip(
-                      label: 'Pluie',
-                      value: '${weather.precipitationProbability.round()}%',
-                    ),
-                    if (nearestSite != null)
-                      _SummaryChip(
-                        label: 'Site proche',
-                        value: nearestSite.nom,
-                      ),
-                  ],
+                _BottomBar(
+                  onSearch: _openSearch,
+                  onLocate: () => _openSearch(around: true),
+                  onSettings: _openSettings,
                 ),
               ],
             ),
-    );
-  }
-}
-
-class _LocationFallback extends StatelessWidget {
-  const _LocationFallback({required this.message, required this.onPressed});
-
-  final String message;
-  final Future<void> Function() onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Autour de moi',
-          style: TextStyle(
-            color: Theme.of(context).textTheme.bodySmall?.color,
-            fontSize: 10,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.8,
           ),
         ),
-        const SizedBox(height: 10),
-        Text(
-          message,
-          style: TextStyle(
-            color: Theme.of(context).textTheme.bodyMedium?.color,
-            height: 1.4,
-          ),
+      );
+    },
+  );
+
+  List<Widget> _content(int day, DateTime now) {
+    if (_controller.isLoading || !_controller.isInitialized) {
+      final error = _controller.errorMessage;
+      return [
+        _Hero(
+          title: error == null || _controller.isLoading
+              ? 'Je regarde la météo de tes falaises'
+              : error,
+          state: RockState.dry,
         ),
-        const SizedBox(height: 12),
-        FilledButton.icon(
-          onPressed: () => onPressed(),
-          icon: const Icon(Icons.my_location_rounded),
-          label: const Text('Utiliser ma position'),
-        ),
-      ],
-    );
-  }
-}
+        if (_controller.isLoading)
+          const LinearProgressIndicator(minHeight: 3)
+        else if (error != null)
+          _Action('Réessayer', _controller.initialize),
+      ];
+    }
 
-class _SummaryChip extends StatelessWidget {
-  const _SummaryChip({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.85),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: RichText(
-        text: TextSpan(
-          children: [
-            TextSpan(
-              text: '$label ',
-              style: TextStyle(
-                color: Theme.of(context).textTheme.bodySmall?.color,
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            TextSpan(
-              text: value,
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurface,
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
+    if (!_controller.hasFavorites) {
+      return [
+        const _Hero(
+          title: 'Choisis tes falaises',
+          lines: [
+            'Ajoute-les en favori :',
+            'je te dirai où et',
+            'quand y aller.',
           ],
+          state: RockState.dry,
+        ),
+        _Action('Voir les falaises autour de moi', () {
+          _openSearch(around: true);
+        }),
+      ];
+    }
+
+    final ranked = _controller.rankedFavorites(day);
+    DayForecast? dayOf(Site site) =>
+        _controller.forecastFor(site)?.days.elementAtOrNull(day);
+    final top = ranked.first;
+    final topDay = dayOf(top);
+    final error = _controller.errorMessage;
+    final others = topDay == null ? ranked : ranked.sublist(1);
+
+    return [
+      _Hero(
+        tabs: ChoiceTabs(
+          labels: dayTabLabels(now),
+          words: [for (var d = 0; d < plannedDays; d++) _wordFor(d, ranked)],
+          selected: day,
+          onSelected: (d) => setState(() => _chosenDay = d),
+          foreground: context.dry.ink,
+          background: context.dry.sky,
+        ),
+        title: topDay == null
+            ? 'Météo indisponible'
+            : topDay.isGood
+            ? top.nom
+            : 'Rien de bon ${day == 0 ? 'aujourd’hui' : weekday(topDay.date)}',
+        subtitle: topDay == null
+            ? null
+            : topDay.isGood
+            ? 'de ${hourText(topDay.window!.start.hour)} à ${hourText(topDay.window!.end.hour)}'
+            : 'Au mieux : ${top.nom}',
+        score: topDay?.best,
+        lines: topDay == null ? const [] : _reasons(topDay),
+        state: topDay == null
+            ? RockState.dry
+            : RockState.of(top, topDay.at(topDay.startHour)),
+        onTap: topDay == null ? null : () => _openSite(top, day),
+      ),
+      if (error != null) ...[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+          child: Text(error, style: archivo(15, weight: 600)),
+        ),
+        _Action('Réessayer', _controller.refresh),
+      ],
+      if (others.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 2),
+          child: Semantics(
+            header: true,
+            child: Text('Tes autres sites', style: archivo(18, weight: 800)),
+          ),
+        ),
+      for (final site in others)
+        SiteRow(
+          name: site.nom,
+          day: dayOf(site),
+          fallback: _controller.isLoadingSite(site.nom)
+              ? 'Chargement de la météo'
+              : 'Météo indisponible',
+          onTap: () => _openSite(site, day),
+        ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+        child: Text(
+          _controller.lastSyncLabel(),
+          style: archivo(14, color: context.dry.soft),
         ),
       ),
-    );
+    ];
   }
+
+  /// Ce que vaut le jour [day] pour le meilleur des favoris.
+  String _wordFor(int day, List<Site> favorites) {
+    var best = -1.0;
+    for (final site in favorites) {
+      final forecast = _controller.forecastFor(site);
+      final score = forecast?.days.elementAtOrNull(day)?.best ?? -1;
+      if (score > best) best = score;
+    }
+    if (best < 0) return '–';
+    if (best >= 8) return 'super';
+    if (best >= goodScore) return 'bon';
+    return best >= 4 ? 'moyen' : 'non';
+  }
+
+  List<String> _reasons(DayForecast day) {
+    if (!day.isGood) {
+      return [for (final part in day.sentence.split(', ')) capitalize(part)];
+    }
+    final start = day.at(day.startHour);
+    final rain = day.rain;
+    return [
+      'Rocher sec, à ${start.score.rockTemperature.round()}°',
+      'Vent ${start.weather.windSpeed.round()} km/h',
+      if (rain != null) 'Pluie vers ${hourText(rain.hour)}' else 'Pas de pluie',
+    ];
+  }
+
+  void _openSite(Site site, int day) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => SiteScreen(controller: _controller, site: site, day: day),
+    ),
+  );
+
+  void _openSearch({bool around = false}) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) =>
+          SearchScreen(controller: _controller, startsAround: around),
+    ),
+  );
+
+  void _openSettings() => showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (_) => SettingsSheet(
+      profileService: _controller.profileService,
+      themeService: widget.themeService,
+    ),
+  );
 }
 
-class _EmptyFavoritesState extends StatelessWidget {
-  const _EmptyFavoritesState();
+/// Le haut de l'accueil : la réponse, et la paroi peinte selon son état.
+class _Hero extends StatelessWidget {
+  const _Hero({
+    required this.title,
+    required this.state,
+    this.tabs,
+    this.subtitle,
+    this.score,
+    this.lines = const [],
+    this.onTap,
+  });
+
+  final Widget? tabs;
+  final String title;
+  final String? subtitle;
+  final double? score;
+  final List<String> lines;
+  final RockState state;
+  final VoidCallback? onTap;
+
+  static const double _wallHeight = 226;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24),
+    final c = context.dry;
+    TextStyle ink(TextStyle style) => style.copyWith(color: c.ink);
+
+    return ColoredBox(
+      color: c.sky,
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(
-            Icons.star_outline_rounded,
-            size: 48,
-            color: Theme.of(context).dividerColor,
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'Aucun favori pour le moment',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              color: Theme.of(context).colorScheme.onSurface,
-              fontWeight: FontWeight.w700,
+          if (tabs != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: tabs,
             ),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Ajoute des sites depuis l’onglet Sites pour lancer le calcul météo et voir les meilleurs créneaux.',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: Theme.of(context).textTheme.bodySmall?.color,
+          CustomPaint(
+            painter: RockScenePainter(
+              colors: c,
+              state: state,
+              wallHeight: _wallHeight,
             ),
-            textAlign: TextAlign.center,
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                onTap: onTap,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 300),
+                  child: MergeSemantics(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 18, 24, 20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(right: 24),
+                            child: Text(
+                              title,
+                              style: ink(
+                                archivo(
+                                  31,
+                                  weight: 800,
+                                  width: 80,
+                                  height: 1.02,
+                                ),
+                              ),
+                            ),
+                          ),
+                          Padding(
+                            // la paroi occupe la droite
+                            padding: EdgeInsets.only(
+                              right:
+                                  RockScenePainter.wallWidth(_wallHeight) - 24,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (subtitle != null)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 6),
+                                    child: Text(
+                                      subtitle!,
+                                      style: ink(
+                                        archivo(21, weight: 700, width: 88),
+                                      ),
+                                    ),
+                                  ),
+                                if (score != null)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 14),
+                                    child: Text.rich(
+                                      TextSpan(
+                                        text: fr(score!),
+                                        style: ink(
+                                          archivo(
+                                            60,
+                                            weight: 800,
+                                            width: 75,
+                                            height: 1,
+                                            spacing: -1.8,
+                                          ),
+                                        ),
+                                        children: [
+                                          TextSpan(
+                                            text: ' sur\u00a010',
+                                            style: ink(
+                                              archivo(
+                                                17,
+                                                weight: 600,
+                                                spacing: 0,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                const SizedBox(height: 10),
+                                for (final line in lines)
+                                  Text(
+                                    line,
+                                    style: ink(archivo(15, height: 1.35)),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _Action extends StatelessWidget {
+  const _Action(this.label, this.onPressed);
+
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+    child: SizedBox(
+      width: double.infinity,
+      child: OutlinedButton(onPressed: onPressed, child: Text(label)),
+    ),
+  );
+}
+
+/// Chercher, autour de moi, réglages : toujours sous le pouce.
+class _BottomBar extends StatelessWidget {
+  const _BottomBar({
+    required this.onSearch,
+    required this.onLocate,
+    required this.onSettings,
+  });
+
+  final VoidCallback onSearch;
+  final VoidCallback onLocate;
+  final VoidCallback onSettings;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.dry;
+    return Material(
+      color: c.ground,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: c.rule)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 10, 12, 10),
+            child: Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: onSearch,
+                    style: OutlinedButton.styleFrom(
+                      alignment: Alignment.centerLeft,
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      textStyle: archivo(16),
+                    ),
+                    child: const Text('Chercher un site'),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                IconButton(
+                  onPressed: onLocate,
+                  tooltip: 'Autour de moi',
+                  color: c.onGround,
+                  iconSize: 26,
+                  icon: const Icon(Icons.my_location_rounded),
+                ),
+                IconButton(
+                  onPressed: onSettings,
+                  tooltip: 'Réglages',
+                  color: c.onGround,
+                  iconSize: 26,
+                  icon: const Icon(Icons.tune_rounded),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

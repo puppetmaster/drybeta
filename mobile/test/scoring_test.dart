@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meteogrimpe_app/models/climber_profile.dart';
 import 'package:meteogrimpe_app/models/site.dart';
@@ -286,7 +288,7 @@ void main() {
 
     test('le plafond suit l’importance du critère', () {
       double ceiling(ScoringWeights w) =>
-          w.ceiling(rdi: 10, fi: 10, ci: 10, si: 2);
+          w.ceilings(rdi: 10, fi: 10, ci: 10, si: 2)['SI']!;
 
       expect(ceiling(ClimberProfile.intermediate.weights), 4);
       expect(ceiling(ClimberProfile.multipitch.weights), 3);
@@ -470,43 +472,39 @@ void main() {
       expect(result.advice, contains('grande voie'));
       expect(result.advice, contains('20 h'));
     });
+  });
 
-    test('l’emporte dans la prévision du jour', () {
-      final forecast = ScoringService(now: () => _noon).computeDailyForecast(
-        // demain 18 h, hors des créneaux échantillonnés
-        _day(stormAt: const [30]),
-        limestone,
-        2,
-      );
+  group('Étapes du calcul', () {
+    /// Refait la note à partir des étapes, comme l'écran « Calcul » les montre.
+    double replay(CCSResult r) {
+      final calc = r.calculation;
+      if (r.thunderstormAlert) return 0;
+      var note = math.min(calc.average, calc.ceiling) - calc.rainPenalty;
+      if (calc.wetCap case final cap?) note = math.min(note, cap);
+      return note.clamp(0, 10) * calc.dayFactor;
+    }
 
-      expect(forecast[0].ccs, greaterThan(6));
-      expect(forecast[1].thunderstormRisk, isTrue);
-      expect(forecast[1].ccs, 0);
-      expect(forecast[1].rating, 'dangerous');
-    });
-
-    test('déjà passé aujourd’hui : la journée reste ouverte', () {
-      final forecast = ScoringService(
-        now: () => _noon,
-      ).computeDailyForecast(_day(stormAt: const [-3]), limestone, 1);
-
-      expect(forecast.single.thunderstormRisk, isFalse);
-      expect(forecast.single.ccs, greaterThan(6));
+    test('elles redonnent la note, à toute heure et pour tout profil', () {
+      final days = [
+        _day(),
+        _day(rain: {2: 8}),
+        _day(rain: {for (var h = -12; h <= 12; h++) h: 2}),
+        _day(stormAt: const [8]),
+        _day(temperature: 34),
+      ];
+      for (final day in days) {
+        for (final profile in ClimberProfile.values) {
+          for (final r in ScoringService(
+            profile: profile,
+          ).computeHourly(day, limestone)) {
+            expect(replay(r), closeTo(r.ccs, 1e-9));
+          }
+        }
+      }
     });
   });
 
   group('Prévisions', () {
-    test('journée entièrement pluvieuse : mouillée', () {
-      final forecast = ScoringService(now: () => _noon).computeDailyForecast(
-        _day(rain: {for (var h = -12; h <= 12; h++) h: 2}),
-        limestone,
-        1,
-      );
-
-      expect(forecast.single.rating, 'wet');
-      expect(forecast.single.ccs, lessThanOrEqualTo(2));
-    });
-
     test('meilleur créneau : après le séchage', () {
       final day = _day(rain: {2: 8});
       final scoring = ScoringService();

@@ -212,7 +212,7 @@ note(période) = 10 − probabilité de pluie maximale / 10
 
 ### Meilleur créneau
 
-Dans les 24 h, entre 7 h et 20 h : les heures qui entourent la meilleure note, à une demi-note près. Aucun créneau si la meilleure note est sous 4.
+Jour par jour, entre 7 h et 20 h (aujourd'hui, les heures passées ne comptent plus) : les heures qui entourent la meilleure note, à une demi-note près. Aucun créneau si la meilleure note est sous 4, ou si un orage est prévu ce jour-là. La note du jour est celle de sa meilleure heure (`lib/services/site_forecast.dart`).
 
 ---
 

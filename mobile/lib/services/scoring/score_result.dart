@@ -30,6 +30,7 @@ class CCSResult {
     required this.sunHours,
     required this.comfort,
     required this.stability,
+    required this.calculation,
   });
 
   final double ccs;
@@ -62,38 +63,35 @@ class CCSResult {
   final double sunHours;
   final ComfortScore comfort;
   final StabilityScore stability;
+  final ScoreCalculation calculation;
 }
 
-class DailyForecastResult {
-  const DailyForecastResult({
-    required this.date,
-    required this.ccs,
-    required this.rating,
-    required this.precipProbMax,
-    required this.tempMax,
-    required this.tempMin,
-    required this.windSpeed,
-    required this.uvIndex,
-    required this.thunderstormRisk,
-    required this.isLowConfidence,
+/// Les étapes entre les quatre critères et la note, dans l'ordre.
+class ScoreCalculation {
+  const ScoreCalculation({
+    required this.average,
+    required this.ceiling,
+    required this.ceilingCriterion,
+    required this.rainPenalty,
+    required this.wetCap,
+    required this.dayFactor,
   });
 
-  final DateTime date;
-  final double ccs;
-  final String rating;
-  final double precipProbMax;
-  final double tempMax;
-  final double tempMin;
+  /// Moyenne des critères selon les poids du profil et de la saison.
+  final double average;
 
-  /// Vent en km/h sur le meilleur créneau de la journée.
-  final double windSpeed;
+  /// Note maximale permise par le critère [ceilingCriterion] (RDI, FI, CI, SI).
+  final double ceiling;
+  final String ceilingCriterion;
 
-  /// Indice UV sur le meilleur créneau de la journée.
-  final double uvIndex;
-  final bool thunderstormRisk;
+  /// Points retirés quand il pleut.
+  final double rainPenalty;
 
-  /// Vrai pour J+8 et au-delà : fiabilité réduite du modèle météo.
-  final bool isLowConfidence;
+  /// Plafond d'un rocher mouillé ; null s'il est sec.
+  final double? wetCap;
+
+  /// 1 de jour, 0,5 à 6 h et 21 h, 0 la nuit.
+  final double dayFactor;
 }
 
 /// Créneau d'un seul tenant où la note reste proche de la meilleure.

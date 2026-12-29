@@ -15,7 +15,6 @@ import 'package:meteogrimpe_app/services/scoring/si_calculator.dart';
 import 'package:meteogrimpe_app/services/solar_calculator.dart';
 import 'package:meteogrimpe_app/services/weather.dart';
 import 'package:meteogrimpe_app/utils/app_utils.dart';
-import 'package:meteogrimpe_app/utils/site_time.dart';
 
 export 'package:meteogrimpe_app/services/scoring/score_result.dart';
 
@@ -24,13 +23,10 @@ class ScoringService {
   ScoringService({
     this.profile = ClimberProfile.intermediate,
     SolarCalculator solarCalculator = const SolarCalculator(),
-    DateTime Function()? now,
-  }) : _solar = solarCalculator,
-       _now = now ?? siteNow;
+  }) : _solar = solarCalculator;
 
   final ClimberProfile profile;
   final SolarCalculator _solar;
-  final DateTime Function() _now;
 
   /// Note des conditions actuelles.
   CCSResult compute(WeatherData w, Site site, DateTime date) {
@@ -49,56 +45,6 @@ class ScoringService {
       for (var i = 0; i < w.hourly.length; i++)
         evaluator.evaluate(w.hourly[i], i, w.hourly[i].time),
     ];
-  }
-
-  /// Meilleure note par jour sur [days] jours à partir d'aujourd'hui, parmi
-  /// 4 créneaux (10 h, 12 h, 14 h, 16 h).
-  List<DailyForecastResult> computeDailyForecast(
-    WeatherData w,
-    Site site,
-    int days,
-  ) {
-    final now = _now();
-    final evaluator = _Evaluator(w, site, profile, _solar);
-    final results = <DailyForecastResult>[];
-
-    for (var d = 0; d < days; d++) {
-      final day = DateTime(now.year, now.month, now.day + d);
-      final daily = _dailyFor(w.daily, day);
-      final thunderstormRisk = _hasThunderstormOnDay(w, day, now);
-
-      CCSResult? best;
-      HourlyWeather? bestHour;
-      for (var i = 0; i < w.hourly.length; i++) {
-        final hour = w.hourly[i];
-        if (!_sameDay(hour.time, day) ||
-            !const [10, 12, 14, 16].contains(hour.time.hour)) {
-          continue;
-        }
-        final result = evaluator.evaluate(hour, i, hour.time);
-        if (best == null || result.ccs > best.ccs) {
-          best = result;
-          bestHour = hour;
-        }
-      }
-
-      results.add(
-        DailyForecastResult(
-          date: day,
-          ccs: thunderstormRisk ? 0 : best?.ccs ?? 0,
-          rating: thunderstormRisk ? 'dangerous' : best?.rating ?? 'poor',
-          precipProbMax: daily?.precipitationProbabilityMax ?? 0,
-          tempMax: daily?.tempMax ?? 0,
-          tempMin: daily?.tempMin ?? 0,
-          windSpeed: bestHour?.windSpeed ?? 0,
-          uvIndex: bestHour?.uvIndex ?? 0,
-          thunderstormRisk: thunderstormRisk,
-          isLowConfidence: d >= 7,
-        ),
-      );
-    }
-
-    return results;
   }
 
   /// Meilleur créneau de jour dans les 24 h après [from], à une demi-note près ;
@@ -143,25 +89,6 @@ class ScoringService {
       ccs: best,
     );
   }
-
-  /// Orage aux heures de grimpe (7 h – 20 h) de [day], heures passées exclues.
-  bool _hasThunderstormOnDay(WeatherData weather, DateTime day, DateTime now) {
-    final currentHour = DateTime(now.year, now.month, now.day, now.hour);
-    return weather.hourly.any(
-      (item) =>
-          item.isThunderstorm &&
-          _sameDay(item.time, day) &&
-          daytimeFactor(item.time) == 1.0 &&
-          !item.time.isBefore(currentHour),
-    );
-  }
-
-  DailyWeather? _dailyFor(List<DailyWeather> daily, DateTime date) {
-    for (final item in daily) {
-      if (_sameDay(item.date, date)) return item;
-    }
-    return null;
-  }
 }
 
 /// 1 entre 7 h et 20 h, 0,5 à 6 h et 21 h, 0 la nuit.
@@ -190,6 +117,7 @@ class _Evaluator {
   static const double _rainThresholdMm = 0.1;
   static const int _thermalMemoryHours = 4;
   static const int _thunderstormHorizonHours = 6;
+  static const double _rainPenalty = 4;
   static const double _wetCap = 4;
   static const double _soakedCap = 2;
   static const double _longDryingHours = 4;
@@ -265,17 +193,21 @@ class _Evaluator {
       (h) => h.isThunderstorm && !h.time.isAfter(horizon),
     );
 
-    var ccs = math.min(
-      weights.average(rdi: rdi, fi: fi, ci: ci, si: si),
-      profile.weights.ceiling(rdi: rdi, fi: fi, ci: ci, si: si),
-    );
+    final average = weights.average(rdi: rdi, fi: fi, ci: ci, si: si);
+    final ceilings = profile.weights.ceilings(rdi: rdi, fi: fi, ci: ci, si: si);
+    final ceilingCriterion = _lowest(ceilings);
+    final ceiling = ceilings[ceilingCriterion]!;
+    final rainPenalty = isRaining ? _rainPenalty : 0.0;
     final isWet = isRaining || state.isWet;
-    if (isRaining) ccs -= 4;
+    double? wetCap;
     if (isWet) {
       final hours = state.hoursToDry;
       final isLong = isRaining || hours == null || hours > _longDryingHours;
-      ccs = math.min(ccs, isLong ? _soakedCap : _wetCap);
+      wetCap = isLong ? _soakedCap : _wetCap;
     }
+
+    var ccs = math.min(average, ceiling) - rainPenalty;
+    if (wetCap != null) ccs = math.min(ccs, wetCap);
     if (thunderstormAlert) ccs = 0;
     ccs = clampScore(ccs);
 
@@ -284,7 +216,8 @@ class _Evaluator {
         : isWet
         ? 'wet'
         : ratingFromScore(ccs);
-    ccs *= daytimeFactor(date);
+    final dayFactor = daytimeFactor(date);
+    ccs *= dayFactor;
 
     final limitingFactor = thunderstormAlert
         ? 'orage'
@@ -335,6 +268,14 @@ class _Evaluator {
       sunHours: sunHours,
       comfort: comfort,
       stability: stability,
+      calculation: ScoreCalculation(
+        average: average,
+        ceiling: ceiling,
+        ceilingCriterion: ceilingCriterion,
+        rainPenalty: rainPenalty,
+        wetCap: wetCap,
+        dayFactor: dayFactor,
+      ),
     );
   }
 
