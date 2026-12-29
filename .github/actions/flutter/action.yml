@@ -1,0 +1,31 @@
+name: Flutter
+description: Installe la version de Flutter du projet, Java 17 et les dépendances.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: "17"
+    - name: Flutter
+      shell: bash
+      env:
+        FLUTTER_VERSION: "3.41.6"
+        # le commit de cette étiquette : à changer avec elle
+        FLUTTER_COMMIT: db50e20168db8fee486b9abf32fc912de3bc5b6a
+      run: |
+        git clone --quiet --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+        got=$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)
+        if [ "$got" != "$FLUTTER_COMMIT" ]; then
+          echo "::error::Flutter $FLUTTER_VERSION : commit inattendu ($got)"
+          exit 1
+        fi
+        echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+        # android/gradle.properties donne le Java du poste de travail ; ce fichier-ci l'emporte
+        mkdir -p ~/.gradle
+        echo "org.gradle.java.home=$JAVA_HOME" >> ~/.gradle/gradle.properties
+    - name: Dépendances
+      shell: bash
+      working-directory: mobile
+      run: flutter pub get --enforce-lockfile

@@ -20,7 +20,7 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
+        // Définitif dès la première version publiée : le changer donnerait une autre application.
         applicationId = "com.cadoles.drybeta.meteogrimpe_app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
@@ -30,11 +30,21 @@ android {
         versionName = flutter.versionName
     }
 
+    // Clé de publication, donnée par l'environnement (.github/workflows/release.yml).
+    // Sans elle : clé de débogage, pour les essais.
+    val keystore = System.getenv("DRYBETA_KEYSTORE")?.takeIf { it.isNotEmpty() }
+    if (keystore != null) {
+        signingConfigs.create("publication") {
+            storeFile = file(keystore)
+            storePassword = System.getenv("DRYBETA_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("DRYBETA_KEY_ALIAS")
+            keyPassword = System.getenv("DRYBETA_KEY_PASSWORD")
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (keystore != null) "publication" else "debug")
         }
     }
 }

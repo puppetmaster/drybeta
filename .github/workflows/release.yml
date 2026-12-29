@@ -1,0 +1,112 @@
+name: release
+
+# Publie une version : APK signé, étiquette et release GitHub.
+# Lancé quand une nouvelle version arrive dans le CHANGELOG de main (fusion de sa PR), ou à la main
+# (onglet Actions). Mode d'emploi : docs/PUBLICATION.md.
+#
+# Le job « publier » attend le délai ou l'approbation de l'environnement « publication ». GitHub crée
+# un environnement absent sans aucune protection : le job « version » vérifie donc qu'il y en a une.
+on:
+  push:
+    branches: [main]
+    paths: [CHANGELOG.md]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read # lire les règles de l'environnement
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Version à publier
+        id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(scripts/changelog.sh version)
+          if [ -z "$version" ]; then
+            echo "::notice::pas de version datée dans CHANGELOG.md"
+            exit 0
+          fi
+          tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$version" --jq '.[].ref')
+          if grep -qxF "refs/tags/$version" <<< "$tags"; then
+            echo "::notice::$version est déjà publiée"
+            exit 0
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Délai ou approbation exigés
+        if: steps.v.outputs.version != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=$(gh api "repos/$GITHUB_REPOSITORY/environments/publication" \
+            --jq '[.protection_rules[]? | if .type == "wait_timer" then .wait_timer elif .type == "required_reviewers" then (.reviewers | length) else 0 end] | add // 0') || n=0
+          if ! [ "$n" -gt 0 ] 2>/dev/null; then
+            echo "::error::l'environnement « publication » n'a ni délai ni approbation : voir docs/PUBLICATION.md"
+            exit 1
+          fi
+      - if: steps.v.outputs.version != ''
+        uses: ./.github/actions/flutter
+      - name: Analyse et tests
+        if: steps.v.outputs.version != ''
+        working-directory: mobile
+        run: |
+          flutter analyze --no-pub
+          flutter test --no-pub
+
+  publier:
+    needs: version
+    if: needs.version.outputs.version != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: publication
+    permissions:
+      contents: write # étiquette et release
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/flutter
+      - name: APK signé
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          DRYBETA_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          DRYBETA_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          DRYBETA_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          for name in KEYSTORE_B64 DRYBETA_KEYSTORE_PASSWORD DRYBETA_KEY_ALIAS DRYBETA_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::clé de signature incomplète ($name) : voir docs/PUBLICATION.md"
+              exit 1
+            fi
+          done
+          export DRYBETA_KEYSTORE="$RUNNER_TEMP/drybeta.jks"
+          trap 'rm -f "$DRYBETA_KEYSTORE"' EXIT
+          base64 -d <<< "$KEYSTORE_B64" > "$DRYBETA_KEYSTORE"
+          scripts/build-apk.sh "$VERSION"
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          scripts/changelog.sh notes "$VERSION" > "$RUNNER_TEMP/notes.md"
+          pre=()
+          case "$VERSION" in *-*) pre=(--prerelease) ;; esac
+          gh release create "$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "DryBeta $VERSION" --notes-file "$RUNNER_TEMP/notes.md" "${pre[@]}"

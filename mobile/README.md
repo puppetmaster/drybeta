@@ -1,17 +1,16 @@
-# meteogrimpe_app
+# DryBeta
 
-A new Flutter project.
+Conditions de grimpe des falaises de Bourgogne-Franche-Comté : une note sur 10 par site, à partir de la météo d'Open-Meteo.
 
-## Getting Started
+- Méthode de calcul : [docs/DryBeta_Methode_Calcul.md](docs/DryBeta_Methode_Calcul.md)
+- Publier une version : [../docs/PUBLICATION.md](../docs/PUBLICATION.md)
 
-This project is a starting point for a Flutter application.
+Flutter 3.41.6, avec fvm :
 
-A few resources to get you started if this is your first Flutter project:
+```bash
+fvm flutter test
+```
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+```bash
+fvm flutter run
+```

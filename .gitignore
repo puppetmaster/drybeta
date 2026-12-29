@@ -6,3 +6,8 @@
 .env.*
 *.pem
 *.p12
+
+# APK publiés
+/dist/
+*.jks
+*.keystore
