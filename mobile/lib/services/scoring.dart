@@ -15,6 +15,7 @@ import 'package:meteogrimpe_app/services/scoring/si_calculator.dart';
 import 'package:meteogrimpe_app/services/solar_calculator.dart';
 import 'package:meteogrimpe_app/services/weather.dart';
 import 'package:meteogrimpe_app/utils/app_utils.dart';
+import 'package:meteogrimpe_app/utils/site_time.dart';
 
 export 'package:meteogrimpe_app/services/scoring/score_result.dart';
 
@@ -25,7 +26,7 @@ class ScoringService {
     SolarCalculator solarCalculator = const SolarCalculator(),
     DateTime Function()? now,
   }) : _solar = solarCalculator,
-       _now = now ?? DateTime.now;
+       _now = now ?? siteNow;
 
   final ClimberProfile profile;
   final SolarCalculator _solar;
