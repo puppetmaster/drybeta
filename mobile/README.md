@@ -14,3 +14,7 @@ fvm flutter test
 ```bash
 fvm flutter run
 ```
+
+## Licence
+
+DryBeta est distribué sous licence GNU GPL version 3 : texte complet dans [LICENSE](../LICENSE). Les bibliothèques utilisées gardent leur propre licence.
