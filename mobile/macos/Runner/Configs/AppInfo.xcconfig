@@ -8,7 +8,7 @@
 PRODUCT_NAME = meteogrimpe_app
 
 // The application's bundle identifier
-PRODUCT_BUNDLE_IDENTIFIER = com.cadoles.drybeta.meteogrimpeApp
+PRODUCT_BUNDLE_IDENTIFIER = io.github.puppetmaster.drybeta
 
 // The copyright displayed in application information
-PRODUCT_COPYRIGHT = Copyright © 2026 com.cadoles.drybeta. All rights reserved.
+PRODUCT_COPYRIGHT = Copyright © 2026 io.github.puppetmaster.drybeta. All rights reserved.

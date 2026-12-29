@@ -15,7 +15,7 @@ fvm flutter test
 fvm flutter run
 ```
 
-« Ma position » n'existe que sur Android : [Locator.kt](android/app/src/main/kotlin/com/cadoles/drybeta/meteogrimpe_app/Locator.kt) lit la localisation du système, sans les services Google.
+« Ma position » n'existe que sur Android : [Locator.kt](android/app/src/main/kotlin/io/github/puppetmaster/drybeta/Locator.kt) lit la localisation du système, sans les services Google.
 
 ## Licence
 

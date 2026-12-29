@@ -52,9 +52,12 @@ Dans le dépôt GitHub, Settings › Environments › New environment, nommé `p
 
 Settings › Rules : demander une PR et la réussite de `verifier` avant la fusion.
 
+## Identifiant de l'application
+
+`io.github.puppetmaster.drybeta` (`mobile/android/app/build.gradle.kts`), choisi avant la première version. Après publication, le changer donnerait une autre application, sans mise à jour possible.
+
 ## À décider avant la première version
 
-- **Identifiant** : `com.cadoles.drybeta.meteogrimpe_app` (`mobile/android/app/build.gradle.kts`). Après publication, le changer donnerait une autre application, sans mise à jour possible.
 - **Icône** : `mobile/assets/icon/app_icon.png` manque, l'application a l'icône donnée par Flutter.
 
 ## Changer de version de Flutter

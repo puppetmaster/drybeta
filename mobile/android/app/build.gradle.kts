@@ -6,7 +6,7 @@ plugins {
 }
 
 android {
-    namespace = "com.cadoles.drybeta.meteogrimpe_app"
+    namespace = "io.github.puppetmaster.drybeta"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -21,7 +21,7 @@ android {
 
     defaultConfig {
         // Définitif dès la première version publiée : le changer donnerait une autre application.
-        applicationId = "com.cadoles.drybeta.meteogrimpe_app"
+        applicationId = "io.github.puppetmaster.drybeta"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
