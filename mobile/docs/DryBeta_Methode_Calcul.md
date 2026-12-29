@@ -218,7 +218,7 @@ Dans les 24 h, entre 7 h et 20 h : les heures qui entourent la meilleure note, �
 
 ## 6. Calculs d'astronomie solaire
 
-Le module solaire calcule les heures d'ensoleillement direct sur la paroi sans dépendance externe — toute la physique est implémentée from scratch.
+Le module solaire calcule les heures d'ensoleillement direct sur la paroi sans dépendance externe — toute la physique est implémentée from scratch. Heures et dates sont celles de Paris, comme la météo reçue, quel que soit le fuseau du téléphone (`lib/utils/site_time.dart`).
 
 ### 6.1 Déclinaison solaire — Spencer (1971)
 

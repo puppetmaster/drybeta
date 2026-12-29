@@ -9,6 +9,7 @@ import 'package:meteogrimpe_app/services/place_search_service.dart';
 import 'package:meteogrimpe_app/services/profile_service.dart';
 import 'package:meteogrimpe_app/services/scoring.dart';
 import 'package:meteogrimpe_app/services/weather.dart';
+import 'package:meteogrimpe_app/utils/site_time.dart';
 
 class SiteController extends ChangeNotifier with WidgetsBindingObserver {
   SiteController({
@@ -333,7 +334,7 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
         site.latitude,
         site.longitude,
       );
-      final score = _scoringService.compute(weather, site, DateTime.now());
+      final score = _scoringService.compute(weather, site, siteNow());
       _weatherBySite[site.nom] = weather;
       _scoreBySite[site.nom] = score;
       _weatherFetchTimeBySite[site.nom] = DateTime.now();
@@ -415,11 +416,11 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
         : nearestDistanceMeters / 1000;
     _selectedPlaceScore = nearestSite == null
         ? null
-        : _scoringService.compute(weather, nearestSite, DateTime.now());
+        : _scoringService.compute(weather, nearestSite, siteNow());
   }
 
   void _recomputeScores() {
-    final now = DateTime.now();
+    final now = siteNow();
     final scoring = _scoringService;
     for (final site in _sites) {
       final weather = _weatherBySite[site.nom];

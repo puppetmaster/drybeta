@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:meteogrimpe_app/utils/site_time.dart';
+
 class SunTimes {
   const SunTimes({required this.sunrise, required this.sunset});
 
@@ -7,6 +9,8 @@ class SunTimes {
   final DateTime sunset;
 }
 
+/// Position du soleil. Les dates reçues et rendues sont à l'heure des sites
+/// (voir `site_time.dart`).
 class SolarCalculator {
   const SolarCalculator();
 
@@ -40,12 +44,9 @@ class SolarCalculator {
 
     final hourAngle = math.acos(cosHourAngle);
     final equation = equationOfTime(dayOfYear);
-    final timezoneOffsetMinutes = DateTime(
-      date.year,
-      date.month,
-      date.day,
-      12,
-    ).timeZoneOffset.inMinutes;
+    final timezoneOffsetMinutes = siteUtcOffset(
+      DateTime(date.year, date.month, date.day, 12),
+    ).inMinutes;
     final solarNoonMinutes = 720 - 4 * lon - equation + timezoneOffsetMinutes;
     final deltaMinutes = _radToDeg(hourAngle) * 4;
 
@@ -86,7 +87,7 @@ class SolarCalculator {
     final declination = solarDeclination(dayOfYear);
     final equation = equationOfTime(dayOfYear);
     final latitude = _degToRad(lat);
-    final timezoneOffsetMinutes = dateTime.timeZoneOffset.inMinutes;
+    final timezoneOffsetMinutes = siteUtcOffset(dateTime).inMinutes;
     final minutes = dateTime.hour * 60 + dateTime.minute + dateTime.second / 60;
     final trueSolarTime = (minutes + equation + 4 * lon - timezoneOffsetMinutes)
         .remainder(1440);
@@ -117,14 +118,13 @@ class SolarCalculator {
   double _radToDeg(double radians) => radians * 180 / math.pi;
 
   int _dayOfYear(DateTime date) {
-    final startOfYear = DateTime(date.year);
-    return date.difference(startOfYear).inDays + 1;
+    final day = DateTime.utc(date.year, date.month, date.day);
+    return day.difference(DateTime.utc(date.year)).inDays + 1;
   }
 
   DateTime _dateAtMinutes(DateTime date, double minutes) {
     final totalSeconds = (minutes * 60).round();
-    final base = DateTime(date.year, date.month, date.day);
-    return base.add(Duration(seconds: totalSeconds));
+    return DateTime(date.year, date.month, date.day, 0, 0, totalSeconds);
   }
 
   double _angularDifference(double a, double b) {

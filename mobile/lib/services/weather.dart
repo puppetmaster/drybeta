@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:meteogrimpe_app/utils/site_time.dart';
 
 /// Premier code WMO d'orage. Open-Meteo ne renseigne pas
 /// `thunderstorm_probability` en France : on se fie au code météo.
@@ -150,7 +151,7 @@ class WeatherService {
     DateTime Function()? now,
     Duration timeout = const Duration(seconds: 10),
   }) : _client = client ?? http.Client(),
-       _now = now ?? DateTime.now,
+       _now = now ?? siteNow,
        _timeout = timeout;
 
   static const String _baseUrl = 'https://api.open-meteo.com/v1/forecast';

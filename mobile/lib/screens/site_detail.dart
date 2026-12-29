@@ -4,6 +4,7 @@ import 'package:meteogrimpe_app/models/site.dart';
 import 'package:meteogrimpe_app/services/scoring.dart';
 import 'package:meteogrimpe_app/services/weather.dart';
 import 'package:meteogrimpe_app/utils/app_utils.dart';
+import 'package:meteogrimpe_app/utils/site_time.dart';
 import 'package:meteogrimpe_app/widgets/site_detail/conditions_summary.dart';
 import 'package:meteogrimpe_app/widgets/site_detail/day_chart.dart';
 import 'package:meteogrimpe_app/widgets/site_detail/rock_card.dart';
@@ -507,7 +508,7 @@ class _ForecastCardState extends State<_ForecastCard> {
       return const SizedBox.shrink();
     }
 
-    final now = DateTime.now();
+    final now = siteNow();
     final todayDate = DateTime(now.year, now.month, now.day);
     final hasLowConfidence = forecasts.any((f) => f.isLowConfidence);
 
@@ -968,11 +969,11 @@ class _DayDetailSheet extends StatelessWidget {
       'Samedi',
       'Dimanche',
     ];
-    final now = DateTime.now();
+    final now = siteNow();
     final today = DateTime(now.year, now.month, now.day);
     final d = DateTime(date.year, date.month, date.day);
     if (d == today) return "Aujourd'hui";
-    if (d == today.add(const Duration(days: 1))) return 'Demain';
+    if (d == DateTime(today.year, today.month, today.day + 1)) return 'Demain';
     return days[(date.weekday - 1) % 7];
   }
 }

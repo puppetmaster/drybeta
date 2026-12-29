@@ -32,7 +32,12 @@ jobs:
         run: flutter analyze --no-pub
       - name: Tests
         working-directory: mobile
-        run: flutter test --no-pub
+        # l'heure des sites ne dépend pas du fuseau du téléphone
+        run: |
+          for zone in Europe/Paris America/New_York Pacific/Auckland; do
+            echo "== $zone"
+            TZ=$zone flutter test --no-pub
+          done
       - name: APK d'essai
         working-directory: mobile
         run: flutter build apk --no-pub --release

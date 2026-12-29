@@ -9,3 +9,4 @@ Une version se publie en datant sa section : voir [docs/PUBLICATION.md](docs/PUB
 - Réglages : choix du profil (Débutant, Intermédiaire, Confirmé, Bloc, Grande voie).
 - « Ma position » passe par la localisation intégrée à Android, sans les services Google.
 - Nouvelle icône : une goutte et une montagne.
+- Notes, ensoleillement et « aujourd'hui » suivent l'heure de Paris, même si le téléphone est réglé sur un autre fuseau.
