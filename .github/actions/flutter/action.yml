@@ -22,6 +22,8 @@ runs:
           exit 1
         fi
         echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+        # l'heure des sites et de la météo : les tests la supposent
+        echo "TZ=Europe/Paris" >> "$GITHUB_ENV"
         # android/gradle.properties donne le Java du poste de travail ; ce fichier-ci l'emporte
         mkdir -p ~/.gradle
         echo "org.gradle.java.home=$JAVA_HOME" >> ~/.gradle/gradle.properties
