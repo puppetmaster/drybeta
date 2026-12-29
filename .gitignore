@@ -1,0 +1,8 @@
+# Liens fvm propres à la machine
+.fvm/
+
+# Secrets
+.env
+.env.*
+*.pem
+*.p12
