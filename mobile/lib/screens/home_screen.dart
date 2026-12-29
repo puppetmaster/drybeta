@@ -353,17 +353,25 @@ class _Hero extends StatelessWidget {
                           if (start case final start?)
                             Padding(
                               padding: const EdgeInsets.only(top: 14),
-                              child: Wrap(
-                                spacing: 36,
-                                runSpacing: 10,
-                                children: [
-                                  if (score != null)
-                                    _Figure(fr(score!), 'note sur 10'),
-                                  _Figure(
-                                    '${start.weather.temperature.round()}°',
-                                    'température à ${hourText(start.hour)}',
-                                  ),
-                                ],
+                              child: SizedBox(
+                                width: double.infinity,
+                                child: Wrap(
+                                  alignment: WrapAlignment.spaceBetween,
+                                  spacing: 36,
+                                  runSpacing: 10,
+                                  children: [
+                                    if (score != null)
+                                      _Figure(fr(score!), 'note sur 10'),
+                                    _Figure(
+                                      '${start.weather.temperature.round()}°',
+                                      'température à ${hourText(start.hour)}',
+                                      // en gros caractères, elle passe dessous
+                                      isAtRight:
+                                          score != null &&
+                                          !isLargeText(context),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           const SizedBox(height: 12),
@@ -407,16 +415,19 @@ class _Hero extends StatelessWidget {
 
 /// Un grand chiffre et ce qu'il mesure.
 class _Figure extends StatelessWidget {
-  const _Figure(this.value, this.label);
+  const _Figure(this.value, this.label, {this.isAtRight = false});
 
   final String value;
   final String label;
+  final bool isAtRight;
 
   @override
   Widget build(BuildContext context) {
     final color = context.dry.ink;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: isAtRight
+          ? CrossAxisAlignment.end
+          : CrossAxisAlignment.start,
       children: [
         Text(
           value,
