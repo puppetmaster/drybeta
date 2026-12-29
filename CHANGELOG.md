@@ -13,7 +13,7 @@ Une version se publie en datant sa section : voir [docs/PUBLICATION.md](docs/PUB
 - Restrictions d'accès affichées sur la fiche (biotope, chasse) ; un site fermé n'est jamais conseillé.
 - L'accueil annonce un orage possible, le risque de pluie et la pluie qui suit le créneau conseillé.
 - Pluie et rayonnement recalés d'une heure : un créneau ne déborde plus sur le début de l'averse.
-- Les créneaux conseillés s'arrêtent au coucher du soleil. La nuit tombée, l'appli montre demain.
+- Les créneaux conseillés vont du lever au coucher du soleil. La nuit tombée, l'appli montre demain.
 - Sans réseau, la météo déjà chargée reste affichée, avec son âge. L'accueil s'ouvre sans attendre tous les favoris.
 - Position de 22 sites corrigée : ils recevaient la météo d'un autre endroit, jusqu'à 80 km. Surgy passe en calcaire.
 - Crédits des données météo et licences dans les réglages.

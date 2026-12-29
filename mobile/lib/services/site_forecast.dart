@@ -50,10 +50,10 @@ class DayForecast {
   /// Toutes les heures du jour, dans l'ordre.
   final List<HourForecast> hours;
 
-  /// Heures de grimpe qui restent avant la nuit : toutes, sauf aujourd'hui.
+  /// Heures de grimpe au jour qui restent : toutes, sauf aujourd'hui.
   final List<HourForecast> upcoming;
 
-  /// Comme [upcoming], soirée comprise : un orage y compte encore.
+  /// Comme [upcoming], nuit comprise : un orage y compte encore.
   final List<HourForecast> _remaining;
 
   /// Meilleur créneau parmi [upcoming] ; null si aucune heure n'atteint 4 ou
@@ -225,11 +225,15 @@ class SiteForecast {
   ) {
     final from = date.isBefore(now) ? now : date;
     // à la demi-heure près, comme les créneaux tombent sur des heures pleines
-    final sunset = const SolarCalculator()
-        .sunriseSunset(site.latitude, site.longitude, date)
-        .sunset;
-    bool isBeforeNight(HourForecast h) =>
-        !h.time.add(const Duration(minutes: 30)).isAfter(sunset);
+    final sun = const SolarCalculator().sunriseSunset(
+      site.latitude,
+      site.longitude,
+      date,
+    );
+    bool isDaylight(HourForecast h) {
+      final middle = h.time.add(const Duration(minutes: 30));
+      return !middle.isBefore(sun.sunrise) && !middle.isAfter(sun.sunset);
+    }
 
     final remaining = [
       for (final h in hours)
@@ -238,7 +242,7 @@ class SiteForecast {
             !h.time.isBefore(from))
           h,
     ];
-    final upcoming = remaining.where(isBeforeNight).toList();
+    final upcoming = remaining.where(isDaylight).toList();
     final isClosed = site.isClosedOn(date);
     return DayForecast._(
       date,

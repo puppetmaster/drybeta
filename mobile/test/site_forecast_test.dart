@@ -39,7 +39,8 @@ void main() {
     expect(f.hours.first.time, DateTime(2026, 4, 11));
     expect(f.days.first.hours, hasLength(24));
     expect(f.days.first.upcoming.first.hour, 10);
-    expect(f.days[1].upcoming.first.hour, 6);
+    // le soleil se lève vers 6 h 50
+    expect(f.days[1].upcoming.first.hour, 7);
   });
 
   test('beau temps : un créneau idéal', () {
@@ -60,8 +61,8 @@ void main() {
     expect(window.start.hour, greaterThanOrEqualTo(19));
   });
 
-  test('l’hiver, le créneau s’arrête au coucher du soleil', () {
-    // 29 décembre : le soleil se couche vers 17 h
+  test('l’hiver, le créneau reste entre lever et coucher du soleil', () {
+    // 29 décembre : le soleil se lève vers 8 h 20 et se couche vers 17 h
     final f = forecast(
       now: DateTime(2026, 12, 29, 9),
       from: DateTime(2026, 12, 29),
@@ -69,6 +70,8 @@ void main() {
 
     expect(f.days.first.window!.end.hour, 17);
     expect(f.days.first.upcoming.last.hour, 16);
+    expect(f.days[1].upcoming.first.hour, 8);
+    expect(f.days[1].window!.start.hour, greaterThanOrEqualTo(8));
     expect(f.nextDay, 0);
   });
 
