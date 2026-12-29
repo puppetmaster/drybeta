@@ -51,9 +51,9 @@ class DryingState {
 abstract final class HydricMemory {
   static const double dryMm = 0.1; // reste à la surface : sec
   static const double seepageMm = 20; // massif : au-delà, suintements
-  static const double _soakedMm = 20; // surface : au-delà, l'eau ruisselle
+  static const double maxSurfaceMm = 20; // surface : au-delà, l'eau ruisselle
   static const double _maxInfiltrationMm = 5; // par heure ; le reste ruisselle
-  static const double _dailyRetention = 0.8; // le massif perd 20 % par jour
+  static const double dailyRetention = 0.8; // le massif perd 20 % par jour
   static const double _shadeDryingShare = 0.4; // séchage sans soleil
   static const double _fullSunRadiation = 200; // W/m² : séchage entier
 
@@ -65,30 +65,44 @@ abstract final class HydricMemory {
         (_shadeDryingShare + (1 - _shadeDryingShare) * sun);
   }
 
-  /// État du rocher à la fin de chaque heure.
+  /// Séchage possible du site en une heure (mm).
+  static double hourlyDrying(
+    HourlyWeather hour, {
+    required String rockType,
+    required double dryingEfficiency,
+  }) =>
+      hourlyEvaporation(hour) *
+      dryingEfficiency /
+      (rockWaterRetention[rockType] ?? 1.0);
+
+  /// État du rocher à chaque heure, pluie de l'heure comprise. Son séchage ne
+  /// compte que pour l'heure suivante.
   static List<DryingState> timeline(
     List<HourlyWeather> hourly, {
     required String rockType,
     required double dryingEfficiency,
   }) {
-    final siteFactor = dryingEfficiency / (rockWaterRetention[rockType] ?? 1.0);
-    final hourlyRetention = math.pow(_dailyRetention, 1 / 24).toDouble();
+    final hourlyRetention = math.pow(dailyRetention, 1 / 24).toDouble();
 
-    var water = 0.0;
+    var left = 0.0;
     var saturation = 0.0;
-    final levels = <(double, double)>[
-      for (final hour in hourly)
-        (
-          water = math.max(
-            0,
-            math.min(_soakedMm, water + hour.precipitation) -
-                hourlyEvaporation(hour) * siteFactor,
-          ),
-          saturation =
-              saturation * hourlyRetention +
-              math.min(_maxInfiltrationMm, hour.precipitation),
-        ),
-    ];
+    final levels = <(double, double)>[];
+    for (final hour in hourly) {
+      final water = math.min(maxSurfaceMm, left + hour.precipitation);
+      saturation =
+          saturation * hourlyRetention +
+          math.min(_maxInfiltrationMm, hour.precipitation);
+      levels.add((water, saturation));
+      left = math.max(
+        0,
+        water -
+            hourlyDrying(
+              hour,
+              rockType: rockType,
+              dryingEfficiency: dryingEfficiency,
+            ),
+      );
+    }
 
     DateTime? dryAt;
     final states = List<DryingState>.filled(hourly.length, DryingState.dry);

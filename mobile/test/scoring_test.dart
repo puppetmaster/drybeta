@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meteogrimpe_app/models/climber_profile.dart';
 import 'package:meteogrimpe_app/models/site.dart';
@@ -16,9 +18,9 @@ void main() {
     Site? site,
     ClimberProfile profile = ClimberProfile.intermediate,
     DateTime? at,
-  }) => ScoringService(
-    profile: profile,
-  ).compute(w, site ?? limestone, at ?? _noon);
+  }) => ScoringService(profile: profile)
+      .computeHourly(w, site ?? limestone)
+      .firstWhere((r) => r.evaluatedAt == (at ?? _noon));
 
   group('Séchage', () {
     test('sans pluie : sec', () {
@@ -286,7 +288,7 @@ void main() {
 
     test('le plafond suit l’importance du critère', () {
       double ceiling(ScoringWeights w) =>
-          w.ceiling(rdi: 10, fi: 10, ci: 10, si: 2);
+          w.ceilings(rdi: 10, fi: 10, ci: 10, si: 2)['SI']!;
 
       expect(ceiling(ClimberProfile.intermediate.weights), 4);
       expect(ceiling(ClimberProfile.multipitch.weights), 3);
@@ -385,7 +387,6 @@ void main() {
       );
 
       expect(result.ccs, greaterThan(8));
-      expect(result.rating, 'excellent');
     });
 
     test('calcaire, 8 °C, 85 %, pluie hier : moins de 5', () {
@@ -401,8 +402,6 @@ void main() {
 
       expect(soon.drying.hoursToDry, inInclusiveRange(2, 4));
       expect(soon.ccs, lessThanOrEqualTo(4));
-      expect(soon.rating, 'wet');
-      expect(soon.summaryMessage, contains('sec vers'));
       expect(late.drying.hoursToDry, greaterThan(4));
       expect(late.ccs, lessThanOrEqualTo(2));
     });
@@ -411,7 +410,6 @@ void main() {
       final result = score(_day(rain: {0: 5}));
 
       expect(result.ccs, lessThanOrEqualTo(2));
-      expect(result.rating, 'wet');
     });
 
     test('la nuit, 0', () {
@@ -452,7 +450,6 @@ void main() {
         final result = score(_day(stormAt: const [2]), profile: profile);
 
         expect(result.ccs, 0);
-        expect(result.rating, 'dangerous');
         expect(result.thunderstormAlert, isTrue);
       }
     });
@@ -470,43 +467,57 @@ void main() {
       expect(result.advice, contains('grande voie'));
       expect(result.advice, contains('20 h'));
     });
+  });
 
-    test('l’emporte dans la prévision du jour', () {
-      final forecast = ScoringService(now: () => _noon).computeDailyForecast(
-        // demain 18 h, hors des créneaux échantillonnés
-        _day(stormAt: const [30]),
-        limestone,
-        2,
+  group('Horizon de l’alerte', () {
+    for (final (hours, isAlert) in [(6, true), (7, false)]) {
+      test('orage dans $hours h : ${isAlert ? 'note à 0' : 'conseil'}', () {
+        final result = score(_day(stormAt: [hours]));
+        expect(result.thunderstormAlert, isAlert);
+        expect(result.ccs == 0, isAlert);
+      });
+    }
+
+    test('air instable et pluie probable : stabilité au plus à 2', () {
+      final result = score(
+        _day(cape: 2500, probabilities: {for (var h = 0; h < 24; h++) h: 60}),
       );
-
-      expect(forecast[0].ccs, greaterThan(6));
-      expect(forecast[1].thunderstormRisk, isTrue);
-      expect(forecast[1].ccs, 0);
-      expect(forecast[1].rating, 'dangerous');
+      expect(result.si, lessThanOrEqualTo(2));
+      expect(result.advice, startsWith('Orage possible'));
     });
+  });
 
-    test('déjà passé aujourd’hui : la journée reste ouverte', () {
-      final forecast = ScoringService(
-        now: () => _noon,
-      ).computeDailyForecast(_day(stormAt: const [-3]), limestone, 1);
+  group('Étapes du calcul', () {
+    /// Refait la note à partir des étapes, comme l'écran « Calcul » les montre.
+    double replay(CCSResult r) {
+      final calc = r.calculation;
+      if (r.thunderstormAlert) return 0;
+      var note = math.min(calc.average, calc.ceiling) - calc.rainPenalty;
+      if (calc.wetCap case final cap?) note = math.min(note, cap);
+      return note.clamp(0, 10) * calc.dayFactor;
+    }
 
-      expect(forecast.single.thunderstormRisk, isFalse);
-      expect(forecast.single.ccs, greaterThan(6));
+    test('elles redonnent la note, à toute heure et pour tout profil', () {
+      final days = [
+        _day(),
+        _day(rain: {2: 8}),
+        _day(rain: {for (var h = -12; h <= 12; h++) h: 2}),
+        _day(stormAt: const [8]),
+        _day(temperature: 34),
+      ];
+      for (final day in days) {
+        for (final profile in ClimberProfile.values) {
+          for (final r in ScoringService(
+            profile: profile,
+          ).computeHourly(day, limestone)) {
+            expect(replay(r), closeTo(r.ccs, 1e-9));
+          }
+        }
+      }
     });
   });
 
   group('Prévisions', () {
-    test('journée entièrement pluvieuse : mouillée', () {
-      final forecast = ScoringService(now: () => _noon).computeDailyForecast(
-        _day(rain: {for (var h = -12; h <= 12; h++) h: 2}),
-        limestone,
-        1,
-      );
-
-      expect(forecast.single.rating, 'wet');
-      expect(forecast.single.ccs, lessThanOrEqualTo(2));
-    });
-
     test('meilleur créneau : après le séchage', () {
       final day = _day(rain: {2: 8});
       final scoring = ScoringService();
@@ -603,29 +614,5 @@ WeatherData _day({
         cape: cape,
       ),
   ];
-  return WeatherData(
-    temperature: temperature,
-    apparentTemperature: felt,
-    humidity: humidity,
-    precipitation24h: 0,
-    currentPrecipitation: rain[0] ?? 0,
-    uvIndex: 3,
-    windSpeed: windSpeed,
-    windDirection: windDirection,
-    directRadiation: directRadiation,
-    cloudCover: cloudCover,
-    precipitationProbability: probabilities[0] ?? 5,
-    weatherCode: stormAt.contains(0) ? 95 : 1,
-    tempMax: temperature + 3,
-    tempMin: temperature - 3,
-    daily: [
-      for (var d = -7; d < 16; d++)
-        DailyWeather(
-          date: DateTime(start.year, start.month, start.day + d),
-          tempMax: temperature + 3,
-          tempMin: temperature - 3,
-        ),
-    ],
-    hourly: hourly,
-  );
+  return WeatherData(hourly: hourly);
 }

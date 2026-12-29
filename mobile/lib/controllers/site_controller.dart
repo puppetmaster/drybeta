@@ -7,9 +7,12 @@ import 'package:meteogrimpe_app/services/favorites_service.dart';
 import 'package:meteogrimpe_app/services/location_service.dart';
 import 'package:meteogrimpe_app/services/place_search_service.dart';
 import 'package:meteogrimpe_app/services/profile_service.dart';
-import 'package:meteogrimpe_app/services/scoring.dart';
+import 'package:meteogrimpe_app/services/site_forecast.dart';
 import 'package:meteogrimpe_app/services/weather.dart';
 import 'package:meteogrimpe_app/utils/site_time.dart';
+
+/// Un site et sa distance au lieu choisi.
+typedef NearbySite = ({Site site, double distanceKm});
 
 class SiteController extends ChangeNotifier with WidgetsBindingObserver {
   SiteController({
@@ -18,86 +21,149 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
     WeatherService? weatherService,
     ProfileService? profileService,
     LocationService? locationService,
+    DateTime Function()? now,
   }) : _favoritesService = favoritesService ?? FavoritesService(),
        _placeSearchService = placeSearchService ?? PlaceSearchService(),
        _weatherService = weatherService ?? WeatherService(),
        _locationService = locationService ?? LocationService(),
+       _now = now ?? siteNow,
        profileService = profileService ?? ProfileService() {
     WidgetsBinding.instance.addObserver(this);
-    this.profileService.addListener(_recomputeScores);
+    this.profileService.addListener(_notifyListeners);
   }
 
   final FavoritesService _favoritesService;
   final PlaceSearchService _placeSearchService;
   final WeatherService _weatherService;
   final LocationService _locationService;
+  final DateTime Function() _now;
 
   /// Le profil choisi ; en changer recalcule les notes sans recharger la météo.
   final ProfileService profileService;
 
-  ScoringService get _scoringService =>
-      ScoringService(profile: profileService.profile);
-
   static const Duration _weatherCacheTtl = Duration(minutes: 30);
-  static const Duration _lifecycleRefreshCooldown = Duration(minutes: 15);
+  static const Duration _pauseBetweenRequests = Duration(milliseconds: 300);
+
+  /// Sites proches dont la météo est chargée d'office : Open-Meteo limite le
+  /// nombre de requêtes.
+  static const int _nearbyWithWeather = 5;
 
   List<Site> _sites = <Site>[];
-  List<Site>? _filteredSitesCache;
   Set<String> _favorites = <String>{};
   final Map<String, WeatherData> _weatherBySite = <String, WeatherData>{};
-  final Map<String, CCSResult> _scoreBySite = <String, CCSResult>{};
+  final Map<String, SiteForecast> _forecastBySite = <String, SiteForecast>{};
   final Map<String, DateTime> _weatherFetchTimeBySite = <String, DateTime>{};
-  final Set<String> _loadingSites = <String>{};
+  final Map<String, String> _errorBySite = <String, String>{};
+  final Map<String, Future<void>> _requests = <String, Future<void>>{};
+
   List<PlaceSearchResult> _placeSuggestions = <PlaceSearchResult>[];
-  PlaceSearchResult? _selectedPlace;
-  WeatherData? _selectedPlaceWeather;
-  Site? _selectedPlaceNearestSite;
-  CCSResult? _selectedPlaceScore;
-  double? _selectedPlaceDistanceKm;
+  PlaceSearchResult? _place;
+  List<NearbySite> _nearbySites = <NearbySite>[];
 
   bool _initialized = false;
   bool _isLoading = false;
   bool _isRefreshing = false;
   bool _isSearchingPlaces = false;
-  bool _isLoadingPlaceWeather = false;
+  bool _isLocating = false;
   bool _disposed = false;
-  DateTime? _lastSync;
   String? _errorMessage;
   String? _placeErrorMessage;
 
+  /// Tous les sites, par ordre alphabétique.
   List<Site> get sites => List<Site>.unmodifiable(_sites);
 
-  List<Site> get filteredSites =>
-      _filteredSitesCache ??= _computeFilteredSites();
+  /// Un favori retiré des données ne compte plus.
+  bool get hasFavorites => _favoriteSites.isNotEmpty;
 
   bool get isLoading => _isLoading;
-
-  bool get isRefreshing => _isRefreshing;
 
   bool get isInitialized => _initialized;
 
   bool get isSearchingPlaces => _isSearchingPlaces;
 
-  bool get isLoadingPlaceWeather => _isLoadingPlaceWeather;
+  bool get isLocating => _isLocating;
 
-  DateTime? get lastSync => _lastSync;
+  /// L'heure qu'il est aux sites.
+  DateTime get now => _now();
 
-  String? get errorMessage => _errorMessage;
+  /// Ce qui a empêché de charger les sites, ou la météo d'un favori.
+  String? get errorMessage =>
+      _errorMessage ??
+      _errorBySite.entries
+          .where((e) => _favorites.contains(e.key))
+          .firstOrNull
+          ?.value;
 
   String? get placeErrorMessage => _placeErrorMessage;
 
   List<PlaceSearchResult> get placeSuggestions =>
       List<PlaceSearchResult>.unmodifiable(_placeSuggestions);
 
-  PlaceSearchResult? get selectedPlace => _selectedPlace;
+  /// Lieu autour duquel on cherche ; null si aucun n'est choisi.
+  PlaceSearchResult? get place => _place;
 
-  WeatherData? get selectedPlaceWeather => _selectedPlaceWeather;
+  /// Tous les sites, du plus proche au plus loin de [place].
+  List<NearbySite> get nearbySites =>
+      List<NearbySite>.unmodifiable(_nearbySites);
 
-  Site? get selectedPlaceNearestSite => _selectedPlaceNearestSite;
+  bool isFavorite(String siteName) => _favorites.contains(siteName);
 
-  CCSResult? get selectedPlaceScore => _selectedPlaceScore;
+  bool isLoadingSite(String siteName) => _requests.containsKey(siteName);
 
-  double? get selectedPlaceDistanceKm => _selectedPlaceDistanceKm;
+  String? errorFor(String siteName) => _errorBySite[siteName];
+
+  /// Prévision notée du site ; null tant que sa météo n'est pas chargée.
+  SiteForecast? forecastFor(Site site) {
+    final weather = _weatherBySite[site.nom];
+    if (weather == null || weather.hourly.isEmpty) return null;
+
+    final now = _now();
+    final hour = DateTime(now.year, now.month, now.day, now.hour);
+    final cached = _forecastBySite[site.nom];
+    if (cached != null &&
+        identical(cached.weather, weather) &&
+        cached.profile == profileService.profile &&
+        cached.now == hour) {
+      return cached;
+    }
+    final forecast = SiteForecast(
+      site: site,
+      weather: weather,
+      profile: profileService.profile,
+      now: now,
+    );
+    // une météo trop vieille n'a plus d'heure à montrer
+    if (forecast.days.isEmpty) return null;
+    return _forecastBySite[site.nom] = forecast;
+  }
+
+  /// Favoris, du meilleur au moins bon le jour [day] (0 : aujourd'hui). À note
+  /// égale, le créneau le plus long d'abord.
+  List<Site> rankedFavorites(int day) {
+    (double, int) rank(Site site) {
+      final forecast = forecastFor(site)?.days.elementAtOrNull(day);
+      final window = forecast?.window;
+      return (
+        // un site interdit passe après tous les autres
+        forecast == null || forecast.isClosed ? -1 : forecast.best,
+        window == null ? 0 : window.end.difference(window.start).inHours,
+      );
+    }
+
+    final ranks = {for (final site in _favoriteSites) site: rank(site)};
+    return ranks.keys.toList()..sort((a, b) {
+      final (scoreA, hoursA) = ranks[a]!;
+      final (scoreB, hoursB) = ranks[b]!;
+      // au dixième, comme à l'écran
+      final byScore = (scoreB * 10).round().compareTo((scoreA * 10).round());
+      return byScore != 0 ? byScore : hoursB.compareTo(hoursA);
+    });
+  }
+
+  /// Le jour à montrer d'abord : 0, ou 1 quand il fait nuit.
+  int get nextDay =>
+      _favoriteSites.map(forecastFor).nonNulls.firstOrNull?.nextDay ??
+      (_now().hour >= lastClimbingHour ? 1 : 0);
 
   Future<void> initialize() async {
     if (_initialized || _isLoading) {
@@ -112,12 +178,10 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
     _notifyListeners();
 
     try {
-      final loadedSites = await loadSitesFromAssets();
-      _sites = loadedSites;
+      _sites = await loadSitesFromAssets()
+        ..sort((a, b) => a.nom.compareTo(b.nom));
       _favorites = await _favoritesService.loadFavorites();
       await profileService.load();
-      _invalidateFilteredSites();
-      await fetchAllWeather(isRefresh: false);
       _initialized = true;
     } catch (_) {
       _errorMessage = 'Impossible de charger les sites.';
@@ -125,57 +189,97 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
       _isLoading = false;
       _notifyListeners();
     }
+    // l'accueil s'affiche déjà ; chaque site se remplit à son tour
+    if (_initialized) await _refreshFavorites(force: false);
   }
 
-  Future<void> refresh() async {
-    await fetchAllWeather(isRefresh: true, force: true);
-    await refreshSelectedPlaceWeather();
+  /// Recharge la météo des favoris.
+  Future<void> refresh() =>
+      _initialized ? _refreshFavorites(force: true) : initialize();
+
+  Future<void> _refreshFavorites({required bool force}) async {
+    if (_isRefreshing) return;
+    _isRefreshing = true;
+    try {
+      await _fetchFavorites(force: force);
+    } finally {
+      _isRefreshing = false;
+      _notifyListeners();
+    }
   }
 
-  Future<void> refreshSelectedPlaceWeather() async {
-    final selectedPlace = _selectedPlace;
-    if (selectedPlace == null) {
-      return;
-    }
+  Future<void> _fetchFavorites({bool force = false}) =>
+      _fetchInTurn(_favoriteSites, force: force);
 
-    if (selectedPlace.name == 'Ma position') {
-      await loadCurrentLocationWeather();
-      return;
+  Future<void> _fetchInTurn(List<Site> sites, {bool force = false}) async {
+    for (var i = 0; i < sites.length; i++) {
+      if (_disposed) return;
+      if (!force && _isFresh(sites[i])) continue;
+      await loadWeather(sites[i], force: force);
+      if (i < sites.length - 1) {
+        await Future<void>.delayed(_pauseBetweenRequests);
+      }
     }
+  }
 
-    await _loadWeatherForPlace(selectedPlace);
+  /// Charge la météo de [site] si elle manque ou date de plus de 30 minutes.
+  Future<void> loadWeather(Site site, {bool force = false}) {
+    if (!force && _isFresh(site)) return Future<void>.value();
+    return _requests[site.nom] ??= _fetchWeather(site);
+  }
+
+  bool _isFresh(Site site) {
+    final loadedAt = _weatherFetchTimeBySite[site.nom];
+    return loadedAt != null &&
+        DateTime.now().difference(loadedAt) < _weatherCacheTtl;
+  }
+
+  Future<void> _fetchWeather(Site site) async {
+    // laisse l'appelant enregistrer la requête avant de prévenir l'écran
+    await Future<void>.value();
+    _notifyListeners();
+    try {
+      _weatherBySite[site.nom] = await _weatherService.fetchWeather(
+        site.latitude,
+        site.longitude,
+      );
+      _weatherFetchTimeBySite[site.nom] = DateTime.now();
+      _errorBySite.remove(site.nom);
+    } catch (error) {
+      // la météo déjà chargée reste : au pied de la falaise, le réseau manque
+      _errorBySite[site.nom] = error is WeatherFetchException
+          ? error.message
+          : 'Impossible de contacter le service météo.';
+    } finally {
+      _requests.remove(site.nom);
+      _notifyListeners();
+    }
+  }
+
+  Future<void> toggleFavorite(Site site) async {
+    if (!_favorites.remove(site.nom)) _favorites.add(site.nom);
+    _notifyListeners();
+    await _favoritesService.toggleFavorite(site.nom);
+    if (isFavorite(site.nom)) await loadWeather(site);
   }
 
   Future<void> searchPlaces(String query) async {
     final trimmedQuery = query.trim();
+    if (trimmedQuery.isEmpty) return;
+
     _placeErrorMessage = null;
-
-    if (trimmedQuery.isEmpty) {
-      _placeSuggestions = <PlaceSearchResult>[];
-      _selectedPlace = null;
-      _selectedPlaceWeather = null;
-      _selectedPlaceNearestSite = null;
-      _selectedPlaceScore = null;
-      _selectedPlaceDistanceKm = null;
-      _notifyListeners();
-      return;
-    }
-
     _isSearchingPlaces = true;
     _placeSuggestions = <PlaceSearchResult>[];
     _notifyListeners();
 
     try {
-      final results = await _placeSearchService.search(trimmedQuery);
-      _placeSuggestions = results;
-      if (results.isEmpty) {
-        _placeErrorMessage = 'Aucun lieu trouvé pour "$trimmedQuery".';
+      _placeSuggestions = await _placeSearchService.search(trimmedQuery);
+      if (_placeSuggestions.isEmpty) {
+        _placeErrorMessage = 'Aucun lieu trouvé pour « $trimmedQuery ».';
       }
     } on PlaceSearchException catch (error) {
-      _placeSuggestions = <PlaceSearchResult>[];
       _placeErrorMessage = error.message;
     } catch (_) {
-      _placeSuggestions = <PlaceSearchResult>[];
       _placeErrorMessage = 'La recherche de lieu a échoué.';
     } finally {
       _isSearchingPlaces = false;
@@ -183,117 +287,81 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  Future<void> loadSelectedPlaceWeather(PlaceSearchResult place) async {
-    _selectedPlace = place;
+  /// Range les sites autour de [place] et charge la météo des plus proches.
+  Future<void> selectPlace(PlaceSearchResult place) async {
+    const distance = Distance(calculator: Haversine());
+    final center = LatLng(place.latitude, place.longitude);
+    _place = place;
     _placeSuggestions = <PlaceSearchResult>[];
-    await _loadWeatherForPlace(place);
-  }
-
-  Future<void> loadCurrentLocationWeather() async {
     _placeErrorMessage = null;
-    _isLoadingPlaceWeather = true;
+    _nearbySites = [
+      for (final site in _sites)
+        (
+          site: site,
+          distanceKm:
+              distance.distance(center, LatLng(site.latitude, site.longitude)) /
+              1000,
+        ),
+    ]..sort((a, b) => a.distanceKm.compareTo(b.distanceKm));
     _notifyListeners();
 
+    await _fetchInTurn([
+      for (final nearby in _nearbySites.take(_nearbyWithWeather)) nearby.site,
+    ]);
+  }
+
+  /// Cherche autour de la position du téléphone.
+  Future<void> locate() async {
+    _placeErrorMessage = null;
+    _isLocating = true;
+    _notifyListeners();
+
+    PlaceSearchResult? here;
     try {
       final position = await _locationService.currentPosition();
-
-      final place = PlaceSearchResult(
-        name: 'Ma position',
+      here = PlaceSearchResult(
+        name: 'moi',
         latitude: position.latitude,
         longitude: position.longitude,
-        admin1:
-            '${position.latitude.toStringAsFixed(3)}, ${position.longitude.toStringAsFixed(3)}',
       );
-
-      _selectedPlace = place;
-      _placeSuggestions = <PlaceSearchResult>[];
-      await _loadWeatherForPlace(place, notifyStart: false);
     } on LocationException catch (e) {
       _placeErrorMessage = e.message;
     } catch (_) {
       _placeErrorMessage = 'Impossible de récupérer la position actuelle.';
     } finally {
-      _isLoadingPlaceWeather = false;
+      _isLocating = false;
       _notifyListeners();
     }
+    if (here != null) await selectPlace(here);
   }
 
-  void clearPlaceSearch() {
+  void clearPlace() {
+    _place = null;
+    _nearbySites = <NearbySite>[];
     _placeSuggestions = <PlaceSearchResult>[];
     _placeErrorMessage = null;
     _notifyListeners();
   }
 
-  Future<void> fetchAllWeather({
-    bool isRefresh = true,
-    bool force = false,
-  }) async {
-    if (_sites.isEmpty) {
-      return;
-    }
-
-    if (isRefresh) {
-      _isRefreshing = true;
-      _errorMessage = null;
-      _notifyListeners();
-    }
-
-    try {
-      final targetSites = _favoriteSites;
-      for (int i = 0; i < targetSites.length; i++) {
-        if (i > 0) {
-          await Future<void>.delayed(const Duration(milliseconds: 300));
-        }
-        await _fetchWeatherForSite(targetSites[i], force: force);
-      }
-      _lastSync = DateTime.now();
-    } catch (_) {
-      _errorMessage = 'La mise à jour météo a échoué.';
-    } finally {
-      _isRefreshing = false;
-      _notifyListeners();
-    }
-  }
-
-  Future<void> toggleFavorite(Site site) async {
-    await _favoritesService.toggleFavorite(site.nom);
-    if (_favorites.contains(site.nom)) {
-      _favorites.remove(site.nom);
-      _weatherBySite.remove(site.nom);
-      _scoreBySite.remove(site.nom);
-      _weatherFetchTimeBySite.remove(site.nom);
-    } else {
-      _favorites.add(site.nom);
-      await _fetchWeatherForSite(site, force: true);
-    }
-
-    _invalidateFilteredSites();
-    _notifyListeners();
-  }
-
-  bool isFavorite(String siteName) => _favorites.contains(siteName);
-
-  bool isLoadingSite(String siteName) => _loadingSites.contains(siteName);
-
-  WeatherData? weatherFor(String siteName) => _weatherBySite[siteName];
-
-  CCSResult? scoreFor(String siteName) => _scoreBySite[siteName];
-
+  /// Âge de la météo des favoris : celui de la plus ancienne.
   String lastSyncLabel() {
-    final sync = _lastSync;
-    if (sync == null) {
-      return 'Chargement des données';
-    }
+    final times = [
+      for (final site in _favoriteSites) ?_weatherFetchTimeBySite[site.nom],
+    ]..sort();
+    return _ageLabel(times.firstOrNull);
+  }
 
-    final now = DateTime.now();
-    final diff = now.difference(sync);
-    if (diff.inMinutes < 1) {
-      return 'Données à jour';
-    }
-    if (diff.inHours < 1) {
-      return 'Synchronisé il y a ${diff.inMinutes} min';
-    }
-    return 'Synchronisé à ${_twoDigits(sync.hour)}:${_twoDigits(sync.minute)}';
+  /// Âge de la météo d'un site.
+  String weatherAgeOf(Site site) =>
+      _ageLabel(_weatherFetchTimeBySite[site.nom]);
+
+  String _ageLabel(DateTime? loadedAt) {
+    if (loadedAt == null) return 'Météo pas encore chargée';
+    final age = DateTime.now().difference(loadedAt);
+    if (age.inMinutes < 1) return 'Météo à jour';
+    if (age.inHours < 1) return 'Météo chargée il y a ${age.inMinutes} min';
+    if (age.inDays < 1) return 'Météo chargée il y a ${age.inHours} h';
+    return 'Météo chargée il y a ${age.inDays} j';
   }
 
   @override
@@ -301,12 +369,9 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
     if (state != AppLifecycleState.resumed || !_initialized || _isRefreshing) {
       return;
     }
-    final lastSync = _lastSync;
-    if (lastSync != null &&
-        DateTime.now().difference(lastSync) < _lifecycleRefreshCooldown) {
-      return;
-    }
-    unawaited(fetchAllWeather(isRefresh: true, force: false));
+    // l'heure a pu changer : les écrans se recalculent
+    _notifyListeners();
+    unawaited(_refreshFavorites(force: false));
   }
 
   @override
@@ -317,151 +382,14 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
     super.dispose();
   }
 
-  Future<void> _fetchWeatherForSite(Site site, {bool force = false}) async {
-    if (!force) {
-      final lastFetch = _weatherFetchTimeBySite[site.nom];
-      if (lastFetch != null &&
-          DateTime.now().difference(lastFetch) < _weatherCacheTtl) {
-        return;
-      }
-    }
-
-    _loadingSites.add(site.nom);
-    _notifyListeners();
-
-    try {
-      final weather = await _weatherService.fetchWeather(
-        site.latitude,
-        site.longitude,
-      );
-      final score = _scoringService.compute(weather, site, siteNow());
-      _weatherBySite[site.nom] = weather;
-      _scoreBySite[site.nom] = score;
-      _weatherFetchTimeBySite[site.nom] = DateTime.now();
-    } on WeatherFetchException catch (error) {
-      _weatherBySite.remove(site.nom);
-      _scoreBySite.remove(site.nom);
-      _weatherFetchTimeBySite.remove(site.nom);
-      _errorMessage = error.message;
-    } finally {
-      _loadingSites.remove(site.nom);
-      _notifyListeners();
-    }
-  }
-
-  Future<void> _loadWeatherForPlace(
-    PlaceSearchResult place, {
-    bool notifyStart = true,
-  }) async {
-    _placeErrorMessage = null;
-    if (notifyStart) {
-      _isLoadingPlaceWeather = true;
-      _notifyListeners();
-    }
-
-    try {
-      _selectedPlaceWeather = await _weatherService.fetchWeather(
-        place.latitude,
-        place.longitude,
-      );
-      _assignNearestSiteScore(place, _selectedPlaceWeather!);
-    } on WeatherFetchException catch (error) {
-      _selectedPlaceWeather = null;
-      _selectedPlaceNearestSite = null;
-      _selectedPlaceScore = null;
-      _selectedPlaceDistanceKm = null;
-      _placeErrorMessage = error.message;
-    } catch (_) {
-      _selectedPlaceWeather = null;
-      _selectedPlaceNearestSite = null;
-      _selectedPlaceScore = null;
-      _selectedPlaceDistanceKm = null;
-      _placeErrorMessage = 'Impossible de charger la météo pour ce lieu.';
-    } finally {
-      if (notifyStart) {
-        _isLoadingPlaceWeather = false;
-        _notifyListeners();
-      }
-    }
-  }
-
-  void _assignNearestSiteScore(PlaceSearchResult place, WeatherData weather) {
-    if (_sites.isEmpty) {
-      _selectedPlaceNearestSite = null;
-      _selectedPlaceScore = null;
-      _selectedPlaceDistanceKm = null;
-      return;
-    }
-
-    const distance = Distance(calculator: Haversine());
-    Site? nearestSite;
-    double? nearestDistanceMeters;
-
-    for (final site in _sites) {
-      final distanceMeters = distance.distance(
-        LatLng(place.latitude, place.longitude),
-        LatLng(site.latitude, site.longitude),
-      );
-
-      if (nearestDistanceMeters == null ||
-          distanceMeters < nearestDistanceMeters) {
-        nearestDistanceMeters = distanceMeters;
-        nearestSite = site;
-      }
-    }
-
-    _selectedPlaceNearestSite = nearestSite;
-    _selectedPlaceDistanceKm = nearestDistanceMeters == null
-        ? null
-        : nearestDistanceMeters / 1000;
-    _selectedPlaceScore = nearestSite == null
-        ? null
-        : _scoringService.compute(weather, nearestSite, siteNow());
-  }
-
-  void _recomputeScores() {
-    final now = siteNow();
-    final scoring = _scoringService;
-    for (final site in _sites) {
-      final weather = _weatherBySite[site.nom];
-      if (weather != null) {
-        _scoreBySite[site.nom] = scoring.compute(weather, site, now);
-      }
-    }
-    final place = _selectedPlace;
-    final placeWeather = _selectedPlaceWeather;
-    if (place != null && placeWeather != null) {
-      _assignNearestSiteScore(place, placeWeather);
-    }
-    _invalidateFilteredSites();
-    _notifyListeners();
-  }
-
-  List<Site> _computeFilteredSites() {
-    final favorites =
-        _sites.where((site) => _favorites.contains(site.nom)).toList()
-          ..sort((a, b) {
-            final scoreA = _scoreBySite[a.nom]?.ccs ?? -1;
-            final scoreB = _scoreBySite[b.nom]?.ccs ?? -1;
-            return scoreB.compareTo(scoreA);
-          });
-    return favorites;
-  }
-
   List<Site> get _favoriteSites =>
       _sites.where((site) => _favorites.contains(site.nom)).toList();
-
-  void _invalidateFilteredSites() {
-    _filteredSitesCache = null;
-  }
 
   void _notifyListeners() {
     if (!_disposed) {
       notifyListeners();
     }
   }
-
-  String _twoDigits(int value) => value.toString().padLeft(2, '0');
 }
 
 Future<List<Site>> loadSitesFromAssets() => loadSites();

@@ -37,7 +37,8 @@ class StabilityScore {
 const double _stormCape = 800; // J/kg
 const double _stormRainProbability = 40; // %
 
-bool _isStormy(HourlyWeather hour) =>
+/// Orage prévu ou pressenti.
+bool isStormy(HourlyWeather hour) =>
     hour.isThunderstorm ||
     (hour.cape >= _stormCape &&
         hour.precipitationProbability >= _stormRainProbability);
@@ -46,7 +47,7 @@ double _periodScore(Iterable<HourlyWeather> hours) {
   if (hours.isEmpty) return 10;
   final rain = hours.map((h) => h.precipitationProbability).reduce(math.max);
   final score = clampScore(10 - rain / 10);
-  return hours.any(_isStormy) ? math.min(score, 2) : score;
+  return hours.any(isStormy) ? math.min(score, 2) : score;
 }
 
 double _meanRain(List<HourlyWeather> hours) => hours.isEmpty
@@ -74,7 +75,7 @@ StabilityScore computeSI(List<HourlyWeather> next) {
 
   DateTime? stormAt;
   for (final hour in day) {
-    if (_isStormy(hour)) {
+    if (isStormy(hour)) {
       stormAt = hour.time;
       break;
     }

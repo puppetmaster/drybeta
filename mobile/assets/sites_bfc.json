@@ -1,5 +1,5 @@
 {
-  "region": "Bourgogne-Franche-Comt\u00e9",
+  "region": "Bourgogne-Franche-Comté",
   "sites": [
     {
       "nom": "Ahuy",
@@ -65,7 +65,7 @@
       "climbing_type": [
         "sportive"
       ],
-      "remarks": "\u26a0\ufe0f \u00c0 confirmer \u2014 site non r\u00e9f\u00e9renc\u00e9 sur valroc.net ni Oblyk (21). Possible doublon ou nom alternatif d'un secteur proche."
+      "remarks": "⚠️ À confirmer — site non référencé sur valroc.net ni Oblyk (21). Possible doublon ou nom alternatif d'un secteur proche."
     },
     {
       "nom": "Bouilland",
@@ -138,8 +138,8 @@
     },
     {
       "nom": "Chaignay",
-      "latitude": 47.4833,
-      "longitude": 4.7833,
+      "latitude": 47.4793,
+      "longitude": 5.0504,
       "rock_type": "limestone",
       "wall_orientations": [
         "sud"
@@ -160,8 +160,8 @@
     },
     {
       "nom": "Cormot-le-Grand",
-      "latitude": 46.9333,
-      "longitude": 4.6667,
+      "latitude": 46.9771,
+      "longitude": 4.6441,
       "rock_type": "limestone",
       "wall_orientations": [
         "sud"
@@ -204,7 +204,7 @@
       "remarks": null
     },
     {
-      "nom": "G\u00e9ligny",
+      "nom": "Géligny",
       "latitude": 47.3167,
       "longitude": 4.7167,
       "rock_type": "limestone",
@@ -271,8 +271,8 @@
     },
     {
       "nom": "Lantenay",
-      "latitude": 47.0333,
-      "longitude": 4.8667,
+      "latitude": 47.3434,
+      "longitude": 4.867,
       "rock_type": "limestone",
       "wall_orientations": [
         "sud-est"
@@ -315,8 +315,8 @@
     },
     {
       "nom": "Saffres",
-      "latitude": 47.4333,
-      "longitude": 4.5667,
+      "latitude": 47.3659,
+      "longitude": 4.58,
       "rock_type": "limestone",
       "wall_orientations": [
         "sud-ouest",
@@ -338,8 +338,8 @@
     },
     {
       "nom": "Saint-Romain",
-      "latitude": 47.09,
-      "longitude": 4.71,
+      "latitude": 47.0134,
+      "longitude": 4.7067,
       "rock_type": "limestone",
       "wall_orientations": [
         "sud"
@@ -381,10 +381,10 @@
       "climbing_type": [
         "bloc"
       ],
-      "remarks": "Site de bloc uniquement. Profil surplomb et vertical, prises r\u00e9glettes et \u00e0-plats. Topos: chadurif.fr et topogrimpe.org"
+      "remarks": "Site de bloc uniquement. Profil surplomb et vertical, prises réglettes et à-plats. Topos: chadurif.fr et topogrimpe.org"
     },
     {
-      "nom": "Bouilland - Le Ch\u00e2telet",
+      "nom": "Bouilland - Le Châtelet",
       "latitude": 47.1219,
       "longitude": 4.7801,
       "rock_type": "limestone",
@@ -403,10 +403,11 @@
       "climbing_type": [
         "sportive"
       ],
-      "remarks": "Plus de 100 voies sur 10 secteurs. Arr\u00eat\u00e9 Biotope: secteur Ang\u00e9lus interdit du 15 f\u00e9v au 15 juin (Faucon p\u00e8lerin et Grand Duc). Topo: topos.lacanne.fr"
+      "remarks": "Plus de 100 voies sur 10 secteurs. Arrêté Biotope: secteur Angélus interdit du 15 fév au 15 juin (Faucon pèlerin et Grand Duc). Topo: topos.lacanne.fr",
+      "access_note": "Secteur Angélus interdit du 15 février au 15 juin (arrêté biotope)."
     },
     {
-      "nom": "Bouilland - La Combe \u00e0 la Vieille",
+      "nom": "Bouilland - La Combe à la Vieille",
       "latitude": 47.1169,
       "longitude": 4.7841,
       "rock_type": "limestone",
@@ -425,7 +426,14 @@
       "climbing_type": [
         "sportive"
       ],
-      "remarks": "Voies mythiques: Farinelli 8c et The Wall 8c+ (Charlotte Durif, oct. 2009). Arr\u00eat\u00e9 Biotope: interdit du 1er d\u00e9cembre au 15 juillet."
+      "remarks": "Voies mythiques: Farinelli 8c et The Wall 8c+ (Charlotte Durif, oct. 2009). Arrêté Biotope: interdit du 1er décembre au 15 juillet.",
+      "access_note": "Interdit du 1er décembre au 15 juillet (arrêté biotope).",
+      "closures": [
+        [
+          "12-01",
+          "07-15"
+        ]
+      ]
     },
     {
       "nom": "Le Pas de Saint Martin",
@@ -438,7 +446,7 @@
       "wall_angle": 90,
       "wind_exposure": "moderate",
       "department": "",
-      "town": "Bouze-l\u00e8s-Beaune",
+      "town": "Bouze-lès-Beaune",
       "min_height": 15,
       "max_height": 20,
       "number_of_routes": 20,
@@ -447,7 +455,14 @@
       "climbing_type": [
         "sportive"
       ],
-      "remarks": "Falaise d'hiver par excellence. Arr\u00eat\u00e9 Biotope: interdit du 15 f\u00e9vrier au 15 juin (Faucon p\u00e8lerin)."
+      "remarks": "Falaise d'hiver par excellence. Arrêté Biotope: interdit du 15 février au 15 juin (Faucon pèlerin).",
+      "access_note": "Interdit du 15 février au 15 juin (arrêté biotope, faucon pèlerin).",
+      "closures": [
+        [
+          "02-15",
+          "06-15"
+        ]
+      ]
     },
     {
       "nom": "Baume-les-Dames",
@@ -472,7 +487,7 @@
       "remarks": null
     },
     {
-      "nom": "Cl\u00e9mont",
+      "nom": "Clémont",
       "latitude": 47.3579,
       "longitude": 6.7788,
       "rock_type": "limestone",
@@ -482,7 +497,7 @@
       "wall_angle": 90,
       "wind_exposure": "moderate",
       "department": "",
-      "town": "Mont\u00e9cheroux",
+      "town": "Montécheroux",
       "min_height": 10,
       "max_height": 25,
       "number_of_routes": 72,
@@ -494,9 +509,9 @@
       "remarks": null
     },
     {
-      "nom": "Cr\u00eat des Roches",
-      "latitude": 47.3833,
-      "longitude": 6.6333,
+      "nom": "Crêt des Roches",
+      "latitude": 47.3873,
+      "longitude": 6.7657,
       "rock_type": "limestone",
       "wall_orientations": [
         "sud",
@@ -514,7 +529,7 @@
       "climbing_type": [
         "sportive"
       ],
-      "remarks": "R\u00e9serve Naturelle R\u00e9gionale"
+      "remarks": "Réserve Naturelle Régionale"
     },
     {
       "nom": "Laissey",
@@ -540,8 +555,8 @@
     },
     {
       "nom": "Montfaucon-Chaleze",
-      "latitude": 47.3333,
-      "longitude": 6.0833,
+      "latitude": 47.2408,
+      "longitude": 6.0881,
       "rock_type": "limestone",
       "wall_orientations": [
         "sud-ouest"
@@ -624,7 +639,7 @@
       "climbing_type": [
         "sportive"
       ],
-      "remarks": "Correction: cotation max 8c (9a non valid\u00e9), nombre de lignes corrig\u00e9 \u00e0 90"
+      "remarks": "Correction: cotation max 8c (9a non validé), nombre de lignes corrigé à 90"
     },
     {
       "nom": "Comberjon",
@@ -651,8 +666,8 @@
     },
     {
       "nom": "Bellecin",
-      "latitude": 46.6167,
-      "longitude": 5.6167,
+      "latitude": 46.4975,
+      "longitude": 5.6292,
       "rock_type": "limestone",
       "wall_orientations": [
         "sud"
@@ -672,9 +687,9 @@
       "remarks": null
     },
     {
-      "nom": "Belv\u00e9d\u00e8re de la Guillotine",
-      "latitude": 46.7833,
-      "longitude": 5.6167,
+      "nom": "Belvédère de la Guillotine",
+      "latitude": 46.6225,
+      "longitude": 5.608,
       "rock_type": "limestone",
       "wall_orientations": [
         "sud"
@@ -695,8 +710,8 @@
     },
     {
       "nom": "Crenans",
-      "latitude": 46.7333,
-      "longitude": 5.7333,
+      "latitude": 46.4688,
+      "longitude": 5.7391,
       "rock_type": "limestone",
       "wall_orientations": [
         "sud"
@@ -717,8 +732,8 @@
     },
     {
       "nom": "Lavigny",
-      "latitude": 46.9833,
-      "longitude": 5.6167,
+      "latitude": 46.7175,
+      "longitude": 5.6054,
       "rock_type": "limestone",
       "wall_orientations": [
         "sud"
@@ -739,8 +754,8 @@
     },
     {
       "nom": "Le Becquet",
-      "latitude": 46.5167,
-      "longitude": 5.7833,
+      "latitude": 46.3381,
+      "longitude": 5.7892,
       "rock_type": "limestone",
       "wall_orientations": [
         "sud-est"
@@ -783,8 +798,8 @@
     },
     {
       "nom": "Les Dalles du Marais",
-      "latitude": 46.45,
-      "longitude": 5.8833,
+      "latitude": 46.3624,
+      "longitude": 5.8625,
       "rock_type": "limestone",
       "wall_orientations": [
         "sud"
@@ -827,8 +842,8 @@
     },
     {
       "nom": "Marigny",
-      "latitude": 46.9833,
-      "longitude": 5.7833,
+      "latitude": 46.6763,
+      "longitude": 5.7803,
       "rock_type": "limestone",
       "wall_orientations": [
         "sud-est"
@@ -849,8 +864,8 @@
     },
     {
       "nom": "Mont Robert",
-      "latitude": 46.4333,
-      "longitude": 5.5333,
+      "latitude": 46.4418,
+      "longitude": 5.7369,
       "rock_type": "limestone",
       "wall_orientations": [
         "sud"
@@ -891,12 +906,13 @@
         "sportive",
         "grande_voie"
       ],
-      "remarks": "Fermeture estivale pour nidification faucon p\u00e8lerin"
+      "remarks": "Fermeture estivale pour nidification faucon pèlerin",
+      "access_note": "Fermeture estivale pour la nidification du faucon pèlerin. Dates à vérifier."
     },
     {
       "nom": "Ranchot",
-      "latitude": 47.15,
-      "longitude": 5.55,
+      "latitude": 47.16,
+      "longitude": 5.7209,
       "rock_type": "limestone",
       "wall_orientations": [
         "sud-ouest"
@@ -962,7 +978,7 @@
         "sportive",
         "bloc"
       ],
-      "remarks": "Site class\u00e9, r\u00e9parti sur 5 sous-secteurs. Secteur de blocs en compl\u00e9ment des voies (topo FFME 58). Id\u00e9al initiation."
+      "remarks": "Site classé, réparti sur 5 sous-secteurs. Secteur de blocs en complément des voies (topo FFME 58). Idéal initiation."
     },
     {
       "nom": "Rocher du Chien",
@@ -990,7 +1006,7 @@
       "nom": "Surgy",
       "latitude": 47.5167,
       "longitude": 3.5167,
-      "rock_type": "granite",
+      "rock_type": "limestone",
       "wall_orientations": [
         "sud"
       ],
@@ -1007,12 +1023,13 @@
         "sportive",
         "bloc"
       ],
-      "remarks": "Secteur de blocs en compl\u00e9ment des voies (topo FFME 58). Faucon p\u00e8lerin: certaines voies ferm\u00e9es mars-juin."
+      "remarks": "Secteur de blocs en complément des voies (topo FFME 58). Faucon pèlerin: certaines voies fermées mars-juin.",
+      "access_note": "Certaines voies fermées de mars à juin (faucon pèlerin)."
     },
     {
-      "nom": "Vieux-Ch\u00e2teau",
-      "latitude": 47.2167,
-      "longitude": 3.5167,
+      "nom": "Vieux-Château",
+      "latitude": 47.4656,
+      "longitude": 4.1421,
       "rock_type": "granite",
       "wall_orientations": [
         "sud-ouest"
@@ -1020,7 +1037,7 @@
       "wall_angle": 90,
       "wind_exposure": "moderate",
       "department": "",
-      "town": "Vieux-Ch\u00e2teau",
+      "town": "Vieux-Château",
       "min_height": 15,
       "max_height": 30,
       "number_of_routes": 60,
@@ -1033,8 +1050,8 @@
     },
     {
       "nom": "Cormatin",
-      "latitude": 46.4833,
-      "longitude": 4.6833,
+      "latitude": 46.5352,
+      "longitude": 4.6937,
       "rock_type": "limestone",
       "wall_orientations": [
         "sud"
@@ -1051,7 +1068,7 @@
       "climbing_type": [
         "sportive"
       ],
-      "remarks": "Correction: hauteur 10-15 m (et suppression du doublon erron\u00e9 dans le d\u00e9p. 21)"
+      "remarks": "Correction: hauteur 10-15 m (et suppression du doublon erroné dans le dép. 21)"
     },
     {
       "nom": "Culles-les-Roches",
@@ -1076,7 +1093,7 @@
       "remarks": null
     },
     {
-      "nom": "La Grisi\u00e8re",
+      "nom": "La Grisière",
       "latitude": 46.3,
       "longitude": 4.8333,
       "rock_type": "limestone",
@@ -1086,7 +1103,7 @@
       "wall_angle": 90,
       "wind_exposure": "moderate",
       "department": "",
-      "town": "M\u00e2con",
+      "town": "Mâcon",
       "min_height": 10,
       "max_height": 20,
       "number_of_routes": 36,
@@ -1099,8 +1116,8 @@
     },
     {
       "nom": "Mont Rome",
-      "latitude": 46.8167,
-      "longitude": 4.6167,
+      "latitude": 46.8873,
+      "longitude": 4.6162,
       "rock_type": "limestone",
       "wall_orientations": [
         "sud"
@@ -1120,9 +1137,9 @@
       "remarks": null
     },
     {
-      "nom": "R\u00e9migny",
-      "latitude": 46.1833,
-      "longitude": 4.8333,
+      "nom": "Rémigny",
+      "latitude": 46.9105,
+      "longitude": 4.7235,
       "rock_type": "limestone",
       "wall_orientations": [
         "ouest"
@@ -1130,7 +1147,7 @@
       "wall_angle": 90,
       "wind_exposure": "moderate",
       "department": "",
-      "town": "R\u00e9migny",
+      "town": "Rémigny",
       "min_height": 18,
       "max_height": 25,
       "number_of_routes": 70,
@@ -1139,10 +1156,17 @@
       "climbing_type": [
         "sportive"
       ],
-      "remarks": "Fermeture du 15 septembre au 1er mars (chasse). Correction: orientation Ouest, cotation_min 4a"
+      "remarks": "Fermeture du 15 septembre au 1er mars (chasse). Correction: orientation Ouest, cotation_min 4a",
+      "access_note": "Fermé du 15 septembre au 1er mars (chasse).",
+      "closures": [
+        [
+          "09-15",
+          "03-01"
+        ]
+      ]
     },
     {
-      "nom": "Roche de Solutr\u00e9",
+      "nom": "Roche de Solutré",
       "latitude": 46.3,
       "longitude": 4.7167,
       "rock_type": "limestone",
@@ -1153,7 +1177,7 @@
       "wall_angle": 90,
       "wind_exposure": "moderate",
       "department": "",
-      "town": "Solutr\u00e9-Pouilly",
+      "town": "Solutré-Pouilly",
       "min_height": 15,
       "max_height": 25,
       "number_of_routes": 65,
@@ -1190,8 +1214,8 @@
     },
     {
       "nom": "Verosvres",
-      "latitude": 46.4,
-      "longitude": 4.0667,
+      "latitude": 46.413,
+      "longitude": 4.3933,
       "rock_type": "limestone",
       "wall_orientations": [
         "sud"
@@ -1278,8 +1302,8 @@
     },
     {
       "nom": "Montbouton",
-      "latitude": 47.4833,
-      "longitude": 6.9833,
+      "latitude": 47.467,
+      "longitude": 6.9228,
       "rock_type": "limestone",
       "wall_orientations": [
         "sud"
@@ -1364,7 +1388,7 @@
         "sportive",
         "traditionnel_engage"
       ],
-      "remarks": "Site historique majeur, berceau du 'libre Saussois'. \u00c9quipement qualifi\u00e9 d'engag\u00e9 par ClimbingAway \u2014 m\u00e9lange de sportif et de TA selon les secteurs."
+      "remarks": "Site historique majeur, berceau du 'libre Saussois'. Équipement qualifié d'engagé par ClimbingAway — mélange de sportif et de TA selon les secteurs."
     },
     {
       "nom": "Les Rochers du Parc",
@@ -1377,7 +1401,7 @@
       "wall_angle": 90,
       "wind_exposure": "moderate",
       "department": "",
-      "town": "Mailly-le-Ch\u00e2teau",
+      "town": "Mailly-le-Château",
       "min_height": 15,
       "max_height": 40,
       "number_of_routes": 170,

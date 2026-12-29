@@ -73,7 +73,8 @@ Séchage, soleil et vent sont calculés pour chaque orientation du site, puis mo
 Deux réserves sont suivies sur les 7 jours passés et toute la prévision :
 
 ```
-surface(h) = max( 0 , min( 20 , surface(h−1) + pluie(h) ) − séchage(h) )      [mm]
+surface(h) = min( 20 , reste(h−1) + pluie(h) )                                [mm]
+reste(h)   = max( 0 , surface(h) − séchage(h) )                               [mm]
 massif(h)  = massif(h−1) × 0,8^(1/24) + min( 5 , pluie(h) )                   [mm]
 
 séchage(h) = E × K_soleil × K_orientation × K_inclination / K_rock
@@ -81,6 +82,7 @@ E          = max( 0,05 , 0,15 × (T_air − T_rosée) × (1 + vent/10) )        
 K_soleil   = 0,4 + 0,6 × min( 1 , rayonnement_direct / 200 )
 ```
 
+- L'heure h va de h à h + 1. La pluie qui y tombe la mouille tout entière ; son séchage ne compte que pour l'heure suivante.
 - **Surface** : au-delà de 20 mm, l'eau ruisselle. Elle sèche en heures.
 - **Massif** : il perd 20 % par jour ; au-delà de 5 mm/h, l'eau n'y entre pas. Au-dessus de **20 mm**, il suinte : le rocher compte comme mouillé même si sa surface est sèche.
 - Le rocher est **sec** quand la surface garde 0,1 mm au plus et que le massif ne suinte pas. La première heure où c'est le cas donne l'heure de séchage ; une pluie prévue d'ici là la repousse.
@@ -212,7 +214,7 @@ note(période) = 10 − probabilité de pluie maximale / 10
 
 ### Meilleur créneau
 
-Dans les 24 h, entre 7 h et 20 h : les heures qui entourent la meilleure note, à une demi-note près. Aucun créneau si la meilleure note est sous 4.
+Jour par jour, du lever au coucher du soleil, arrondis à l'heure, entre 7 h et 21 h (aujourd'hui, les heures passées ne comptent plus) : les heures qui entourent la meilleure note, à une demi-note près. Aucun créneau si la meilleure note est sous 4, ou si un orage est prévu ce jour-là. La note du jour est celle de sa meilleure heure (`lib/services/site_forecast.dart`).
 
 ---
 
@@ -272,6 +274,8 @@ cos(azimut)    = ( sin(δ) − sin(φ)·sin(élévation) ) / ( cos(φ)·cos(él�
 ## 7. Données météo — Open-Meteo
 
 L'API [Open-Meteo](https://open-meteo.com) est gratuite et sans clé. L'application demande 7 jours passés et 16 à venir : pas besoin de garder l'historique de pluie sur le téléphone.
+
+Open-Meteo date la pluie, son risque et le rayonnement par l'heure **qui se termine** : la valeur de 15 h couvre 14 h à 15 h. `lib/services/weather.dart` les avance d'une heure, pour que « 14 h » décrive partout ce qui se passe de 14 h à 15 h.
 
 | Variable horaire | Utilisation |
 |---|---|

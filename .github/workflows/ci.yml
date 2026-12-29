@@ -1,7 +1,8 @@
 name: ci
 
-# Vérifie chaque PR et chaque poussée sur main. L'APK d'essai, signé avec une clé de débogage,
-# se télécharge depuis la page du run ; il ne s'installe pas par-dessus une version publiée.
+# Vérifie chaque PR et chaque poussée sur main. L'APK d'essai, signé avec la clé d'essai du
+# dépôt, se télécharge depuis la page du run. Il remplace l'APK d'essai précédent, mais ne
+# s'installe pas par-dessus une version publiée.
 on:
   pull_request:
   push:

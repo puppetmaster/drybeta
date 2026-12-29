@@ -37,3 +37,8 @@ flutter:
   uses-material-design: true
   assets:
     - assets/sites_bfc.json
+    - assets/fonts/Archivo-OFL.txt
+  fonts:
+    - family: Archivo
+      fonts:
+        - asset: assets/fonts/Archivo.ttf
