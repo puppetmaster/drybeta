@@ -38,7 +38,6 @@ dependencies:
   http: ^1.2.0
   shared_preferences: ^2.2.0
   weather_icons: ^3.0.0
-  geolocator: ^13.0.2
   flutter_map: ^7.0.2
   latlong2: ^0.9.0
 
@@ -452,7 +451,7 @@ fvm flutter analyze
 - [ ] Barre de recherche par nom
 - [ ] Filtre par département
 - [ ] Filtre par type de roche
-- [ ] Tri par distance (géolocalisation via `geolocator`)
+- [ ] Tri par distance (géolocalisation)
 - [ ] Tap → navigation vers `SiteDetail`
 - [ ] Bouton favori sur chaque site
 

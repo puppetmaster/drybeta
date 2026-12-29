@@ -15,6 +15,8 @@ fvm flutter test
 fvm flutter run
 ```
 
+« Ma position » n'existe que sur Android : [Locator.kt](android/app/src/main/kotlin/com/cadoles/drybeta/meteogrimpe_app/Locator.kt) lit la localisation du système, sans les services Google.
+
 ## Licence
 
 DryBeta est un logiciel libre, distribué sous licence GNU GPL version 3 ou, à votre choix, toute version ultérieure (`GPL-3.0-or-later`), sans aucune garantie : texte complet dans [LICENSE](../LICENSE). Les bibliothèques utilisées gardent leur propre licence.

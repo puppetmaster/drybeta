@@ -1,9 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
-import 'package:geolocator/geolocator.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:meteogrimpe_app/models/site.dart';
 import 'package:meteogrimpe_app/services/favorites_service.dart';
+import 'package:meteogrimpe_app/services/location_service.dart';
 import 'package:meteogrimpe_app/services/place_search_service.dart';
 import 'package:meteogrimpe_app/services/profile_service.dart';
 import 'package:meteogrimpe_app/services/scoring.dart';
@@ -15,9 +16,11 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
     PlaceSearchService? placeSearchService,
     WeatherService? weatherService,
     ProfileService? profileService,
+    LocationService? locationService,
   }) : _favoritesService = favoritesService ?? FavoritesService(),
        _placeSearchService = placeSearchService ?? PlaceSearchService(),
        _weatherService = weatherService ?? WeatherService(),
+       _locationService = locationService ?? LocationService(),
        profileService = profileService ?? ProfileService() {
     WidgetsBinding.instance.addObserver(this);
     this.profileService.addListener(_recomputeScores);
@@ -26,6 +29,7 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
   final FavoritesService _favoritesService;
   final PlaceSearchService _placeSearchService;
   final WeatherService _weatherService;
+  final LocationService _locationService;
 
   /// Le profil choisi ; en changer recalcule les notes sans recharger la météo.
   final ProfileService profileService;
@@ -190,34 +194,7 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
     _notifyListeners();
 
     try {
-      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (!serviceEnabled) {
-        _placeErrorMessage = 'La localisation est désactivée sur l’appareil.';
-        return;
-      }
-
-      var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-      }
-
-      if (permission == LocationPermission.denied) {
-        _placeErrorMessage =
-            'Autorise la localisation pour récupérer la météo.';
-        return;
-      }
-
-      if (permission == LocationPermission.deniedForever) {
-        _placeErrorMessage =
-            'La localisation est bloquée. Active-la dans les réglages.';
-        return;
-      }
-
-      final position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.medium,
-        ),
-      );
+      final position = await _locationService.currentPosition();
 
       final place = PlaceSearchResult(
         name: 'Ma position',
@@ -230,6 +207,8 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
       _selectedPlace = place;
       _placeSuggestions = <PlaceSearchResult>[];
       await _loadWeatherForPlace(place, notifyStart: false);
+    } on LocationException catch (e) {
+      _placeErrorMessage = e.message;
     } catch (_) {
       _placeErrorMessage = 'Impossible de récupérer la position actuelle.';
     } finally {
@@ -413,15 +392,14 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
       return;
     }
 
+    const distance = Distance(calculator: Haversine());
     Site? nearestSite;
     double? nearestDistanceMeters;
 
     for (final site in _sites) {
-      final distanceMeters = Geolocator.distanceBetween(
-        place.latitude,
-        place.longitude,
-        site.latitude,
-        site.longitude,
+      final distanceMeters = distance.distance(
+        LatLng(place.latitude, place.longitude),
+        LatLng(site.latitude, site.longitude),
       );
 
       if (nearestDistanceMeters == null ||
