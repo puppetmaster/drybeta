@@ -17,4 +17,4 @@ fvm flutter run
 
 ## Licence
 
-DryBeta est distribué sous licence GNU GPL version 3 : texte complet dans [LICENSE](../LICENSE). Les bibliothèques utilisées gardent leur propre licence.
+DryBeta est un logiciel libre, distribué sous licence GNU GPL version 3 ou, à votre choix, toute version ultérieure (`GPL-3.0-or-later`), sans aucune garantie : texte complet dans [LICENSE](../LICENSE). Les bibliothèques utilisées gardent leur propre licence.
