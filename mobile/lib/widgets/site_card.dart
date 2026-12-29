@@ -258,7 +258,7 @@ class SiteCard extends StatelessWidget {
                   Text(
                     isFavorite
                         ? 'Calcul en attente'
-                        : 'Ajoutez en favori pour calculer la meteo',
+                        : 'Ajoutez en favori pour calculer la météo',
                     style: TextStyle(fontSize: 12, color: subColor),
                   ),
                 ],

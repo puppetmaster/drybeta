@@ -5,6 +5,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:meteogrimpe_app/models/site.dart';
 import 'package:meteogrimpe_app/services/favorites_service.dart';
 import 'package:meteogrimpe_app/services/place_search_service.dart';
+import 'package:meteogrimpe_app/services/profile_service.dart';
 import 'package:meteogrimpe_app/services/scoring.dart';
 import 'package:meteogrimpe_app/services/weather.dart';
 
@@ -13,18 +14,24 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
     FavoritesService? favoritesService,
     PlaceSearchService? placeSearchService,
     WeatherService? weatherService,
-    ScoringService? scoringService,
+    ProfileService? profileService,
   }) : _favoritesService = favoritesService ?? FavoritesService(),
        _placeSearchService = placeSearchService ?? PlaceSearchService(),
        _weatherService = weatherService ?? WeatherService(),
-       _scoringService = scoringService ?? ScoringService() {
+       profileService = profileService ?? ProfileService() {
     WidgetsBinding.instance.addObserver(this);
+    this.profileService.addListener(_recomputeScores);
   }
 
   final FavoritesService _favoritesService;
   final PlaceSearchService _placeSearchService;
   final WeatherService _weatherService;
-  final ScoringService _scoringService;
+
+  /// Le profil choisi ; en changer recalcule les notes sans recharger la météo.
+  final ProfileService profileService;
+
+  ScoringService get _scoringService =>
+      ScoringService(profile: profileService.profile);
 
   static const Duration _weatherCacheTtl = Duration(minutes: 30);
   static const Duration _lifecycleRefreshCooldown = Duration(minutes: 15);
@@ -103,6 +110,7 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
       final loadedSites = await loadSitesFromAssets();
       _sites = loadedSites;
       _favorites = await _favoritesService.loadFavorites();
+      await profileService.load();
       _invalidateFilteredSites();
       await fetchAllWeather(isRefresh: false);
       _initialized = true;
@@ -156,14 +164,14 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
       final results = await _placeSearchService.search(trimmedQuery);
       _placeSuggestions = results;
       if (results.isEmpty) {
-        _placeErrorMessage = 'Aucun lieu trouve pour "$trimmedQuery".';
+        _placeErrorMessage = 'Aucun lieu trouvé pour "$trimmedQuery".';
       }
     } on PlaceSearchException catch (error) {
       _placeSuggestions = <PlaceSearchResult>[];
       _placeErrorMessage = error.message;
     } catch (_) {
       _placeSuggestions = <PlaceSearchResult>[];
-      _placeErrorMessage = 'La recherche de lieu a echoue.';
+      _placeErrorMessage = 'La recherche de lieu a échoué.';
     } finally {
       _isSearchingPlaces = false;
       _notifyListeners();
@@ -184,7 +192,7 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
     try {
       final serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
-        _placeErrorMessage = 'La localisation est desactivee sur l appareil.';
+        _placeErrorMessage = 'La localisation est désactivée sur l’appareil.';
         return;
       }
 
@@ -195,13 +203,13 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
 
       if (permission == LocationPermission.denied) {
         _placeErrorMessage =
-            'Autorise la localisation pour recuperer la meteo.';
+            'Autorise la localisation pour récupérer la météo.';
         return;
       }
 
       if (permission == LocationPermission.deniedForever) {
         _placeErrorMessage =
-            'La localisation est bloquee. Active-la dans les reglages.';
+            'La localisation est bloquée. Active-la dans les réglages.';
         return;
       }
 
@@ -223,7 +231,7 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
       _placeSuggestions = <PlaceSearchResult>[];
       await _loadWeatherForPlace(place, notifyStart: false);
     } catch (_) {
-      _placeErrorMessage = 'Impossible de recuperer la position actuelle.';
+      _placeErrorMessage = 'Impossible de récupérer la position actuelle.';
     } finally {
       _isLoadingPlaceWeather = false;
       _notifyListeners();
@@ -324,6 +332,7 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
   @override
   void dispose() {
     _disposed = true;
+    profileService.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -387,7 +396,7 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
       _selectedPlaceNearestSite = null;
       _selectedPlaceScore = null;
       _selectedPlaceDistanceKm = null;
-      _placeErrorMessage = 'Impossible de charger la meteo pour ce lieu.';
+      _placeErrorMessage = 'Impossible de charger la météo pour ce lieu.';
     } finally {
       if (notifyStart) {
         _isLoadingPlaceWeather = false;
@@ -429,6 +438,24 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
     _selectedPlaceScore = nearestSite == null
         ? null
         : _scoringService.compute(weather, nearestSite, DateTime.now());
+  }
+
+  void _recomputeScores() {
+    final now = DateTime.now();
+    final scoring = _scoringService;
+    for (final site in _sites) {
+      final weather = _weatherBySite[site.nom];
+      if (weather != null) {
+        _scoreBySite[site.nom] = scoring.compute(weather, site, now);
+      }
+    }
+    final place = _selectedPlace;
+    final placeWeather = _selectedPlaceWeather;
+    if (place != null && placeWeather != null) {
+      _assignNearestSiteScore(place, placeWeather);
+    }
+    _invalidateFilteredSites();
+    _notifyListeners();
   }
 
   List<Site> _computeFilteredSites() {

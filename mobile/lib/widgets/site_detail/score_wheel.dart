@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:meteogrimpe_app/services/scoring.dart';
+import 'package:meteogrimpe_app/services/scoring/season_service.dart';
 import 'package:meteogrimpe_app/utils/app_utils.dart';
 
 class ScoreWheel extends StatelessWidget {
@@ -27,14 +28,35 @@ class ScoreWheel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Score de grimpe',
-            style: TextStyle(
-              color: theme.textTheme.bodySmall?.color,
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.8,
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Score de grimpe',
+                  style: TextStyle(
+                    color: theme.textTheme.bodySmall?.color,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.8,
+                  ),
+                ),
+              ),
+              Icon(
+                _seasonIcon(score.season),
+                size: 14,
+                color: theme.textTheme.bodySmall?.color,
+                semanticLabel: score.season.label,
+              ),
+              const SizedBox(width: 4),
+              Text(
+                '${score.season.label} · ${score.profile.label}',
+                style: TextStyle(
+                  color: theme.textTheme.bodySmall?.color,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 12),
           Row(
@@ -86,13 +108,13 @@ class ScoreWheel extends StatelessWidget {
                     Row(
                       children: [
                         _IndexMini(
-                          label: 'Secheresse',
+                          label: 'Sécheresse',
                           value: score.rdi,
                           color: _colorDryness,
                         ),
                         const SizedBox(width: 12),
                         _IndexMini(
-                          label: 'Adherence',
+                          label: 'Adhérence',
                           value: score.fi,
                           color: _colorFriction,
                         ),
@@ -108,7 +130,7 @@ class ScoreWheel extends StatelessWidget {
                         ),
                         const SizedBox(width: 12),
                         _IndexMini(
-                          label: 'Stabilite',
+                          label: 'Stabilité',
                           value: score.si,
                           color: _colorStability,
                         ),
@@ -119,10 +141,27 @@ class ScoreWheel extends StatelessWidget {
               ),
             ],
           ),
+          const SizedBox(height: 14),
+          Text(
+            score.advice,
+            style: TextStyle(
+              color: theme.colorScheme.onSurface,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              height: 1.35,
+            ),
+          ),
         ],
       ),
     );
   }
+
+  IconData _seasonIcon(Season season) => switch (season) {
+    Season.winter => Icons.ac_unit,
+    Season.spring => Icons.local_florist,
+    Season.summer => Icons.wb_sunny,
+    Season.autumn => Icons.park,
+  };
 }
 
 class _IndexMini extends StatelessWidget {

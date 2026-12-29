@@ -1,6 +1,6 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
+import 'package:meteogrimpe_app/services/scoring/ci_calculator.dart';
+import 'package:meteogrimpe_app/services/scoring/scoring_math.dart';
 import 'package:meteogrimpe_app/services/weather.dart';
 import 'package:meteogrimpe_app/utils/app_utils.dart';
 
@@ -13,11 +13,12 @@ class ConditionsSummary extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final textColor = theme.colorScheme.onSurface;
-    final subColor = theme.textTheme.bodySmall?.color ?? const Color(0xFF6F8675);
-    final feltTemp = weather.temperature < 10 && weather.windSpeed > 10
-        ? (weather.temperature - (weather.windSpeed * 0.15)).roundToDouble()
-        : weather.temperature.roundToDouble();
-    final dewPoint = _dewPoint(weather.temperature, weather.humidity);
+    final subColor =
+        theme.textTheme.bodySmall?.color ?? const Color(0xFF6F8675);
+    final feltTemp =
+        weather.apparentTemperature ??
+        windChill(weather.temperature, weather.windSpeed);
+    final dew = dewPoint(weather.temperature, weather.humidity);
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -92,7 +93,7 @@ class ConditionsSummary extends StatelessWidget {
               _StatCell(
                 icon: '💧',
                 value: '${weather.humidity.round()}%',
-                label: 'Humidite',
+                label: 'Humidité',
               ),
               const SizedBox(width: 6),
               _StatCell(
@@ -135,8 +136,8 @@ class ConditionsSummary extends StatelessWidget {
               const SizedBox(width: 6),
               _StatCell(
                 icon: '🌫️',
-                value: '${dewPoint.toStringAsFixed(1)}°',
-                label: 'Point rosee',
+                value: '${dew.toStringAsFixed(1)}°',
+                label: 'Point de rosée',
               ),
               const SizedBox(width: 6),
               _StatCell(
@@ -149,13 +150,6 @@ class ConditionsSummary extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  double _dewPoint(double tempAir, double humidity) {
-    final boundedHumidity = humidity.clamp(1, 100).toDouble();
-    final gamma =
-        math.log(boundedHumidity / 100) + 17.625 * tempAir / (243.04 + tempAir);
-    return 243.04 * gamma / (17.625 - gamma);
   }
 }
 

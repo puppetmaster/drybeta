@@ -251,7 +251,7 @@ class _MainScaffoldState extends State<MainScaffold> {
         items: const [
           BottomNavigationBarItem(icon: Icon(Icons.terrain), label: 'Sites'),
           BottomNavigationBarItem(icon: Icon(Icons.star), label: 'Favoris'),
-          BottomNavigationBarItem(icon: Icon(Icons.public), label: 'Meteo'),
+          BottomNavigationBarItem(icon: Icon(Icons.public), label: 'Météo'),
         ],
       ),
     );

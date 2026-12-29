@@ -43,7 +43,7 @@ class _WeatherLookupScreenState extends State<WeatherLookupScreen> {
         final distanceKm = controller.selectedPlaceDistanceKm;
 
         return Scaffold(
-          appBar: AppBar(title: const Text('Meteo')),
+          appBar: AppBar(title: const Text('Météo')),
           body: ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -95,8 +95,8 @@ class _WeatherLookupScreenState extends State<WeatherLookupScreen> {
                   showTitle: true,
                   scrollable: false,
                   scoreContext: distanceKm == null
-                      ? 'Score calcule sur le site de grimpe le plus proche: ${nearestSite.nom}.'
-                      : 'Score calcule sur le site de grimpe le plus proche: ${nearestSite.nom} a ${distanceKm.toStringAsFixed(1)} km.',
+                      ? 'Score calculé sur le site de grimpe le plus proche: ${nearestSite.nom}.'
+                      : 'Score calculé sur le site de grimpe le plus proche: ${nearestSite.nom} à ${distanceKm.toStringAsFixed(1)} km.',
                 ),
               ],
               if (!controller.isLoadingPlaceWeather &&
@@ -297,7 +297,7 @@ class _EmptyLookupState extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Text(
-            'Meteo a la demande',
+            'Météo à la demande',
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
               color: Theme.of(context).colorScheme.onSurface,
               fontWeight: FontWeight.w700,
@@ -306,7 +306,7 @@ class _EmptyLookupState extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'Utilise ta position GPS ou recherche un lieu pour afficher sa meteo detaillee.',
+            'Utilise ta position GPS ou recherche un lieu pour afficher sa météo détaillée.',
             style: Theme.of(
               context,
             ).textTheme.bodyMedium?.copyWith(

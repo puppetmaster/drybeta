@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:meteogrimpe_app/models/climber_profile.dart';
 import 'package:meteogrimpe_app/models/site.dart';
 import 'package:meteogrimpe_app/services/scoring.dart';
-import 'package:meteogrimpe_app/services/solar_calculator.dart';
 import 'package:meteogrimpe_app/services/weather.dart';
 import 'package:meteogrimpe_app/utils/app_utils.dart';
 import 'package:meteogrimpe_app/widgets/site_detail/conditions_summary.dart';
+import 'package:meteogrimpe_app/widgets/site_detail/day_chart.dart';
+import 'package:meteogrimpe_app/widgets/site_detail/rock_card.dart';
+import 'package:meteogrimpe_app/widgets/site_detail/score_breakdown_card.dart';
 import 'package:meteogrimpe_app/widgets/site_detail/score_wheel.dart';
 
 class SiteDetailScreen extends StatelessWidget {
@@ -65,6 +68,14 @@ class SiteDetailBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scoreColor = getRatingColor(score.rating);
+    final scoring = ScoringService(profile: score.profile);
+    final hourly = scoring.computeHourly(weather, site);
+    final window = scoring.bestWindow(hourly, score.evaluatedAt);
+    final currentHour = score.evaluatedAt.subtract(const Duration(hours: 1));
+    final nextHours = hourly
+        .where((h) => h.evaluatedAt.isAfter(currentHour))
+        .take(24)
+        .toList();
     final children = <Widget>[
       if (showTitle) ...[
         Row(
@@ -140,7 +151,7 @@ class SiteDetailBody extends StatelessWidget {
           icon: Icons.thunderstorm,
           text: weather.isThunderstorm
               ? 'Orage en cours'
-              : 'Orage prevu dans les 6 h',
+              : 'Orage prévu dans les 6 h',
         ),
         const SizedBox(height: 12),
       ],
@@ -148,13 +159,13 @@ class SiteDetailBody extends StatelessWidget {
       const SizedBox(height: 12),
       ScoreWheel(score: score),
       const SizedBox(height: 12),
-      _ForecastCard(
-        site: site,
-        weather: weather,
-        evaluationTime: score.evaluatedAt,
-      ),
+      RockCard(score: score, window: window),
       const SizedBox(height: 12),
-      _ScoreBreakdownCard(site: site, weather: weather, score: score),
+      DayChart(hours: nextHours, window: window),
+      const SizedBox(height: 12),
+      _ForecastCard(site: site, weather: weather, score: score),
+      const SizedBox(height: 12),
+      ScoreBreakdownCard(weather: weather, score: score),
       const SizedBox(height: 12),
       _InfoCard(site: site, score: score, scoreContext: scoreContext),
     ];
@@ -291,17 +302,47 @@ class _InfoCard extends StatelessWidget {
               height: 1.45,
             ),
           ),
-          if (score.limitingFactor.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Text(
-              'Facteur limitant: ${score.limitingFactor}',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurface,
+        ],
+      ),
+    );
+  }
+}
+
+class _MetaPill extends StatelessWidget {
+  const _MetaPill({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.25),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: RichText(
+        text: TextSpan(
+          children: [
+            TextSpan(
+              text: '$label ',
+              style: TextStyle(
+                color: Theme.of(context).textTheme.bodySmall?.color,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            TextSpan(
+              text: value,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface,
+                fontSize: 12,
                 fontWeight: FontWeight.w700,
               ),
             ),
           ],
-        ],
+        ),
       ),
     );
   }
@@ -311,12 +352,12 @@ class _ForecastCard extends StatefulWidget {
   const _ForecastCard({
     required this.site,
     required this.weather,
-    required this.evaluationTime,
+    required this.score,
   });
 
   final Site site;
   final WeatherData weather;
-  final DateTime evaluationTime;
+  final CCSResult score;
 
   @override
   State<_ForecastCard> createState() => _ForecastCardState();
@@ -379,19 +420,20 @@ class _ForecastCardState extends State<_ForecastCard> {
   }
 
   Widget _buildHourlyView(ThemeData theme) {
-    final scoring = ScoringService();
-    final allScores = scoring.computeHourly(widget.weather, widget.site);
+    final allScores = ScoringService(
+      profile: widget.score.profile,
+    ).computeHourly(widget.weather, widget.site);
     final data = <({HourlyWeather hour, CCSResult score})>[];
 
     for (var i = 0; i < widget.weather.hourly.length; i++) {
       final hour = widget.weather.hourly[i];
       if (hour.time.isBefore(
-        widget.evaluationTime.subtract(const Duration(hours: 1)),
+        widget.score.evaluatedAt.subtract(const Duration(hours: 1)),
       )) {
         continue;
       }
       if (hour.time.isAfter(
-        widget.evaluationTime.add(const Duration(hours: 24)),
+        widget.score.evaluatedAt.add(const Duration(hours: 24)),
       )) {
         break;
       }
@@ -453,7 +495,9 @@ class _ForecastCardState extends State<_ForecastCard> {
   }
 
   Widget _buildDailyView(ThemeData theme) {
-    final forecasts = ScoringService().computeDailyForecast(
+    final forecasts = ScoringService(
+      profile: widget.score.profile,
+    ).computeDailyForecast(
       widget.weather,
       widget.site,
       _selectedDays,
@@ -486,7 +530,7 @@ class _ForecastCardState extends State<_ForecastCard> {
           child: Row(
             children: [
               SizedBox(
-                width: 56,
+                width: 44,
                 child: Text('Jour', style: TextStyle(color: theme.textTheme.bodySmall?.color, fontSize: 10, fontWeight: FontWeight.w600)),
               ),
               const SizedBox(width: 30), // icône (20) + gap (10)
@@ -499,11 +543,11 @@ class _ForecastCardState extends State<_ForecastCard> {
                 child: Text('Pluie', style: TextStyle(color: theme.textTheme.bodySmall?.color, fontSize: 10, fontWeight: FontWeight.w600)),
               ),
               Flexible(
-                child: Text('Vent', style: TextStyle(color: theme.textTheme.bodySmall?.color, fontSize: 10, fontWeight: FontWeight.w600)),
+                child: Text('km/h', style: TextStyle(color: theme.textTheme.bodySmall?.color, fontSize: 10, fontWeight: FontWeight.w600)),
               ),
               const SizedBox(width: 6),
               SizedBox(
-                width: 34,
+                width: 30,
                 child: Text('UV', style: TextStyle(color: theme.textTheme.bodySmall?.color, fontSize: 10, fontWeight: FontWeight.w600)),
               ),
               const SizedBox(width: 4),
@@ -536,6 +580,7 @@ class _ForecastCardState extends State<_ForecastCard> {
       ),
       builder: (_) => _DayDetailSheet(
         result: result,
+        profile: widget.score.profile,
         weather: widget.weather,
         site: widget.site,
       ),
@@ -578,7 +623,7 @@ class _DayRow extends StatelessWidget {
             children: [
             // Jour + date
             SizedBox(
-              width: 56,
+              width: 44,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -647,11 +692,9 @@ class _DayRow extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.air, size: 13, color: mutedColor),
-                  const SizedBox(width: 3),
                   Flexible(
                     child: Text(
-                      '${result.windSpeed.round()} km/h',
+                      '${result.windSpeed.round()}',
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: mutedColor,
@@ -666,7 +709,7 @@ class _DayRow extends StatelessWidget {
             const SizedBox(width: 6),
             // UV
             SizedBox(
-              width: 34,
+              width: 30,
               child: Row(
                 children: [
                   Icon(Icons.wb_sunny, size: 10, color: _uvColor(result.uvIndex)),
@@ -735,18 +778,20 @@ class _DayRow extends StatelessWidget {
 class _DayDetailSheet extends StatelessWidget {
   const _DayDetailSheet({
     required this.result,
+    required this.profile,
     required this.weather,
     required this.site,
   });
 
   final DailyForecastResult result;
+  final ClimberProfile profile;
   final WeatherData weather;
   final Site site;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scoring = ScoringService();
+    final scoring = ScoringService(profile: profile);
     final allScores = scoring.computeHourly(weather, site);
 
     final dayData = <({HourlyWeather hour, CCSResult score})>[];
@@ -1069,369 +1114,5 @@ class _HourRow extends StatelessWidget {
     if (uv >= 6) return const Color(0xFFFF9800);
     if (uv >= 3) return const Color(0xFFF9A825);
     return const Color(0xFF43A047);
-  }
-}
-
-class _ScoreBreakdownCard extends StatelessWidget {
-  const _ScoreBreakdownCard({
-    required this.site,
-    required this.weather,
-    required this.score,
-  });
-
-  final Site site;
-  final WeatherData weather;
-  final CCSResult score;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scoring = ScoringService();
-    final solar = const SolarCalculator();
-    final now = score.evaluatedAt;
-
-    final dewPoint = scoring.dewPoint(weather.temperature, weather.humidity);
-    final dewGap = weather.temperature - dewPoint;
-    final sunFactor = scoring.wallSunExposureFactor(site, now);
-    final effectiveWallRadiation = scoring.effectiveWallRadiation(
-      weather,
-      site,
-      now,
-    );
-    final rockTemp = scoring.estimateRockTemperature(weather, site, now);
-    final rawTempScore = scoring.scoreFrictionTemp(rockTemp);
-    final rawHumidityScore = scoring.scoreFrictionHumidity(weather.humidity);
-    final clampedForCondensation = scoring.hasCondensation(weather, site, now);
-    final effectiveTempScore = clampedForCondensation
-        ? rawTempScore.clamp(0, 2).toDouble()
-        : rawTempScore;
-    final effectiveHumidityScore = clampedForCondensation
-        ? rawHumidityScore.clamp(0, 2).toDouble()
-        : rawHumidityScore;
-
-    final drying = scoring.dryingAt(weather, site, now);
-    final dryingText = drying.isWet
-        ? 'Eau restante ${drying.waterMm.toStringAsFixed(1)} mm · ${scoring.dryingLabel(drying.dryAt, now)}'
-        : 'Rocher sec';
-
-    final sunHours = solar.wallSunHours(
-      site.primaryAzimuth,
-      site.latitude,
-      site.longitude,
-      now,
-    );
-    final feltTemp = scoring.windChill(weather.temperature, weather.windSpeed);
-    final thermalScore = scoring.scoreThermal(feltTemp);
-    final windScore = scoring.scoreWind(weather.windSpeed, site.windExposure);
-    final sunScore = scoring.scoreSun(sunHours, weather.temperature);
-    final rainScore = scoring.scoreRain(weather.precipitationProbability);
-    final amplitudeScore = scoring.scoreThermalAmplitude(
-      weather.tempMax,
-      weather.tempMin,
-    );
-
-    return Container(
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: theme.colorScheme.outline),
-      ),
-      child: ExpansionTile(
-        tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        iconColor: theme.textTheme.bodySmall?.color,
-        collapsedIconColor: theme.textTheme.bodySmall?.color,
-        title: Text(
-          'Detail du calcul',
-          style: TextStyle(
-            color: theme.colorScheme.onSurface,
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        subtitle: Text(
-          'Comprendre le score global et l adherence',
-          style: TextStyle(
-            color: theme.textTheme.bodySmall?.color,
-            fontSize: 12,
-          ),
-        ),
-        children: [
-          _SectionTitle(
-            text:
-                'CCS = 35% secheresse + 30% adherence + 20% confort + 15% stabilite, plafonne a 2 points au-dessus du critere le plus mauvais',
-          ),
-          const SizedBox(height: 10),
-          _ContributionRow(
-            label: 'Secheresse',
-            value: score.rdi,
-            weight: 0.35,
-            note: dryingText,
-          ),
-          _ContributionRow(
-            label: 'Adherence',
-            value: score.fi,
-            weight: 0.30,
-            note: clampedForCondensation
-                ? 'Condensation probable'
-                : 'Rocher ${rockTemp.toStringAsFixed(1)}°',
-          ),
-          _ContributionRow(
-            label: 'Confort',
-            value: score.ci,
-            weight: 0.20,
-            note: 'Ressenti ${feltTemp.toStringAsFixed(1)}°',
-          ),
-          _ContributionRow(
-            label: 'Stabilite',
-            value: score.si,
-            weight: 0.15,
-            note:
-                'Pluie ${weather.precipitationProbability.round()}% · amplitude ${(weather.tempMax - weather.tempMin).round()}°',
-          ),
-          const SizedBox(height: 16),
-          const _SectionTitle(text: 'Pourquoi l adherence peut etre basse'),
-          const SizedBox(height: 10),
-          _MetricLine(
-            label: 'Temperature du rocher estimee',
-            value:
-                '${rockTemp.toStringAsFixed(1)}° (air ${weather.temperature.toStringAsFixed(1)}° + rayonnement utile lisse ${effectiveWallRadiation.round()} W/m²)',
-          ),
-          _MetricLine(
-            label: 'Soleil sur la paroi',
-            value:
-                'Instantane ${(sunFactor * 100).round()}% sur ${weather.directRadiation.round()} W/m², avec inertie sur 4 h',
-          ),
-          _MetricLine(
-            label: 'Score temperature',
-            value:
-                '${rawTempScore.toStringAsFixed(1)}/10${clampedForCondensation ? ' puis limite a ${effectiveTempScore.toStringAsFixed(1)}/10' : ''}',
-          ),
-          _MetricLine(
-            label: 'Score humidite',
-            value:
-                '${rawHumidityScore.toStringAsFixed(1)}/10${clampedForCondensation ? ' puis limite a ${effectiveHumidityScore.toStringAsFixed(1)}/10' : ''}',
-          ),
-          _MetricLine(
-            label: 'Point de rosee',
-            value:
-                '${dewPoint.toStringAsFixed(1)}° · ecart air-rosee ${dewGap.toStringAsFixed(1)}°',
-          ),
-          if (clampedForCondensation)
-            const _WarningLine(
-              text:
-                  'Le rocher estime est plus froid que le point de rosee. Le modele limite fortement l adherence a cause de la condensation.',
-            ),
-          if (!clampedForCondensation && weather.humidity >= 80)
-            const _WarningLine(
-              text:
-                  'L humidite reste elevee. Meme sans pluie, elle tire le score d adherence vers le bas.',
-            ),
-          if (!clampedForCondensation && rockTemp >= 24)
-            const _WarningLine(
-              text:
-                  'Le rocher estime est assez chaud. Le score d adherence baisse quand la temperature du rocher s eloigne de la zone optimale.',
-            ),
-          const SizedBox(height: 16),
-          const _SectionTitle(text: 'Autres facteurs du modele'),
-          const SizedBox(height: 10),
-          _MetricLine(
-            label: 'Secheresse',
-            value: dryingText,
-          ),
-          _MetricLine(
-            label: 'Confort',
-            value:
-                'Thermique ${thermalScore.toStringAsFixed(1)} · vent ${windScore.toStringAsFixed(1)} · soleil ${sunScore.toStringAsFixed(1)} (${sunHours.toStringAsFixed(1)} h de soleil)',
-          ),
-          _MetricLine(
-            label: 'Stabilite',
-            value:
-                'Risque pluie ${rainScore.toStringAsFixed(1)} · amplitude ${amplitudeScore.toStringAsFixed(1)}',
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      text,
-      style: TextStyle(
-        color: Theme.of(context).colorScheme.onSurface,
-        fontSize: 12,
-        fontWeight: FontWeight.w700,
-      ),
-    );
-  }
-}
-
-class _ContributionRow extends StatelessWidget {
-  const _ContributionRow({
-    required this.label,
-    required this.value,
-    required this.weight,
-    required this.note,
-  });
-
-  final String label;
-  final double value;
-  final double weight;
-  final String note;
-
-  @override
-  Widget build(BuildContext context) {
-    final contribution = value * weight;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Text(
-                  '$label ${value.toStringAsFixed(1)}/10 x ${(weight * 100).round()}%',
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurface,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              Text(
-                '+${contribution.toStringAsFixed(1)}',
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurface,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 2),
-          Text(
-            note,
-            style: TextStyle(
-              color: Theme.of(context).textTheme.bodySmall?.color,
-              fontSize: 11,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MetricLine extends StatelessWidget {
-  const _MetricLine({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: RichText(
-        text: TextSpan(
-          children: [
-            TextSpan(
-              text: '$label: ',
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurface,
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            TextSpan(
-              text: value,
-              style: TextStyle(
-                color: Theme.of(context).textTheme.bodySmall?.color,
-                fontSize: 12,
-                height: 1.4,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _WarningLine extends StatelessWidget {
-  const _WarningLine({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: const Color(0xFFC86018).withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: const Color(0xFFC86018).withValues(alpha: 0.35),
-        ),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(
-          color: Theme.of(context).colorScheme.onSurface,
-          fontSize: 12,
-          height: 1.4,
-        ),
-      ),
-    );
-  }
-}
-
-class _MetaPill extends StatelessWidget {
-  const _MetaPill({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.25),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: RichText(
-        text: TextSpan(
-          children: [
-            TextSpan(
-              text: '$label ',
-              style: TextStyle(
-                color: Theme.of(context).textTheme.bodySmall?.color,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            TextSpan(
-              text: value,
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurface,
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 }

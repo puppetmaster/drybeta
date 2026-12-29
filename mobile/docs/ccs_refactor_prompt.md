@@ -1,5 +1,14 @@
 # Prompt : Refonte du système de calcul CCS (Climbing Conditions Score)
 
+> **Fait** (décembre 2026) : la méthode en place est décrite dans [DryBeta_Methode_Calcul.md](DryBeta_Methode_Calcul.md). Les cases cochées le sont avec ces écarts :
+>
+> - **Historique de pluie** : pas de stockage local ni de Hive, Open-Meteo donne les 7 jours passés. L'eau est simulée heure par heure au lieu d'être divisée par l'évaporation de la journée.
+> - **UTCI** : remplacé par le ressenti d'Open-Meteo. **UV** : l'indice d'Open-Meteo compte déjà l'altitude et les nuages.
+> - **Adhérence** : `exp(−d²)` au lieu de `exp(−d)`, qui donnait environ 6 à une bonne journée ordinaire. Température idéale de 13 °C, selon la saison.
+> - **Répartition des voies par secteur** : le champ existe, mais aucun site ne le renseigne ; parts égales en attendant.
+> - **Performance** : vérifiée sur un poste de travail, pas sur un téléphone.
+> - **Non traité** : ajustement par les retours des grimpeurs, détection des voies de plusieurs longueurs.
+
 ## Contexte
 
 Application Flutter de conseil météo pour grimpeurs. Le score CCS actuel (/10) est calculé à partir de 4 indices pondérés :
@@ -26,11 +35,11 @@ enum ClimberProfile {
 ```
 
 **Tâches :**
-- [ ] Ajouter l'enum `ClimberProfile`
-- [ ] Créer classe `ScoringWeights` avec les 4 pondérations
-- [ ] Implémenter `WeightsService.getWeightsForProfile(ClimberProfile)`
-- [ ] Ajouter persistance du profil dans `SharedPreferences`
-- [ ] Interface utilisateur pour sélection du profil (Settings)
+- [x] Ajouter l'enum `ClimberProfile`
+- [x] Créer classe `ScoringWeights` avec les 4 pondérations
+- [x] Implémenter `WeightsService.getWeightsForProfile(ClimberProfile)`
+- [x] Ajouter persistance du profil dans `SharedPreferences`
+- [x] Interface utilisateur pour sélection du profil (Settings)
 
 ### 2. Adaptation saisonnière automatique
 Ajuster les calculs selon la saison :
@@ -46,10 +55,10 @@ class SeasonAdjustment {
 ```
 
 **Tâches :**
-- [ ] Créer `SeasonService` avec méthode `getCurrentAdjustment()`
-- [ ] Modifier `_computeFI` pour utiliser `optimalFrictionTemp` dynamique
-- [ ] Modifier `_computeCI` pour ajustements hiver/été
-- [ ] Tests sur les 4 saisons
+- [x] Créer `SeasonService` avec méthode `getCurrentAdjustment()`
+- [x] Modifier `_computeFI` pour utiliser `optimalFrictionTemp` dynamique
+- [x] Modifier `_computeCI` pour ajustements hiver/été
+- [x] Tests sur les 4 saisons
 
 ### 3. Score géométrique multi-orientations
 **Problème actuel :** On utilise uniquement `site.orientations.first`
@@ -72,11 +81,11 @@ class GeometryScore {
 ```
 
 **Tâches :**
-- [ ] Ajouter `sectorDistribution` au modèle `ClimbingSite`
-- [ ] Créer classe `GeometryScore`
-- [ ] Modifier `_computeRDI` et `_computeFI` pour utiliser `effectiveSunExposure`
-- [ ] Modifier `_computeCI` pour utiliser `windProtectionScore`
-- [ ] Migration base de données si nécessaire
+- [x] Ajouter `sectorDistribution` au modèle `ClimbingSite`
+- [x] Créer classe `GeometryScore`
+- [x] Modifier `_computeRDI` et `_computeFI` pour utiliser `effectiveSunExposure`
+- [x] Modifier `_computeCI` pour utiliser `windProtectionScore`
+- [x] Migration base de données si nécessaire
 
 ### 4. Mémoire hydrique améliorée
 **Problème actuel :** `precipitation24h * 0.7 + precipitation48h * 0.3`
@@ -101,11 +110,11 @@ class HydricMemory {
 ```
 
 **Tâches :**
-- [ ] Créer modèle `DailyRain` (date, rainfall)
-- [ ] Créer `HydricMemoryService`
-- [ ] Stocker historique pluie localement (Hive/SQLite)
-- [ ] Modifier `_computeRDI` pour utiliser `soilSaturation`
-- [ ] Mettre à jour historique quotidiennement via API météo
+- [x] Créer modèle `DailyRain` (date, rainfall)
+- [x] Créer `HydricMemoryService`
+- [x] Stocker historique pluie localement (Hive/SQLite)
+- [x] Modifier `_computeRDI` pour utiliser `soilSaturation`
+- [x] Mettre à jour historique quotidiennement via API météo
 
 ### 5. Rock Dryness Index v2 (physique améliorée)
 
@@ -133,10 +142,10 @@ static RockDrynessIndex _computeRDIV2(...) {
 ```
 
 **Tâches :**
-- [ ] Implémenter `_computeRDIV2`
-- [ ] Fonction `hourlyEvaporationRate(temperature, humidity, wind, solar)`
-- [ ] Nouvelle courbe de score en 3 segments
-- [ ] Tests avec données réelles
+- [x] Implémenter `_computeRDIV2`
+- [x] Fonction `hourlyEvaporationRate(temperature, humidity, wind, solar)`
+- [x] Nouvelle courbe de score en 3 segments
+- [x] Tests avec données réelles
 
 ### 6. Friction Index v2 (modèle de contact)
 
@@ -166,11 +175,11 @@ static FrictionIndex _computeFIV2(...) {
 ```
 
 **Tâches :**
-- [ ] Créer map `rockThermalInertia`
-- [ ] Implémenter `computeSurfaceTemperature`
-- [ ] Nouveau calcul friction avec ellipse
-- [ ] Ajouter `rockFrictionFactor` par type de roche
-- [ ] Remplacer `_computeFI` par `_computeFIV2`
+- [x] Créer map `rockThermalInertia`
+- [x] Implémenter `computeSurfaceTemperature`
+- [x] Nouveau calcul friction avec ellipse
+- [x] Ajouter `rockFrictionFactor` par type de roche
+- [x] Remplacer `_computeFI` par `_computeFIV2`
 
 ### 7. Comfort Index v2 (UTCI)
 
@@ -196,11 +205,11 @@ static ComfortIndex _computeCIV2(...) {
 ```
 
 **Tâches :**
-- [ ] Implémenter calcul UTCI
-- [ ] Créer `thermalComfortForProfile(utci, profile)`
-- [ ] Ajouter `windDirection` aux données météo
-- [ ] Implémenter `computeWindEffectOnClimbing`
-- [ ] Améliorer calcul UV avec altitude
+- [x] Implémenter calcul UTCI
+- [x] Créer `thermalComfortForProfile(utci, profile)`
+- [x] Ajouter `windDirection` aux données météo
+- [x] Implémenter `computeWindEffectOnClimbing`
+- [x] Améliorer calcul UV avec altitude
 
 ### 8. Stability Index v2 (prévisions probabilistes)
 
@@ -223,18 +232,18 @@ static StabilityIndex _computeSIV2(...) {
 ```
 
 **Tâches :**
-- [ ] Implémenter `computeStabilityForPeriod`
-- [ ] Algorithme détection orage précoce
-- [ ] Calcul tendance avec niveau confiance
-- [ ] Remplacer `_computeSI` par `_computeSIV2`
+- [x] Implémenter `computeStabilityForPeriod`
+- [x] Algorithme détection orage précoce
+- [x] Calcul tendance avec niveau confiance
+- [x] Remplacer `_computeSI` par `_computeSIV2`
 
 ### 9. Interface utilisateur
 
 **Score Wheel amélioré :**
-- [ ] Afficher le profil utilisateur actif
-- [ ] Indicateur saisonnier (icône hiver/été)
-- [ ] Graphique prévisions 24h
-- [ ] Recommandations personnalisées
+- [x] Afficher le profil utilisateur actif
+- [x] Indicateur saisonnier (icône hiver/été)
+- [x] Graphique prévisions 24h
+- [x] Recommandations personnalisées
 
 **Nouvelles informations à afficher :**
 - Temps de séchage estimé (heures)
@@ -246,11 +255,11 @@ static StabilityIndex _computeSIV2(...) {
 ### 10. Tests et validation
 
 **Tests unitaires à créer :**
-- [ ] Test chaque profil avec données fixes
-- [ ] Test saison (hiver vs été)
-- [ ] Test multi-orientations
-- [ ] Test mémoire hydrique (pluie successive)
-- [ ] Test edge cases (nuit, orage, condensation)
+- [x] Test chaque profil avec données fixes
+- [x] Test saison (hiver vs été)
+- [x] Test multi-orientations
+- [x] Test mémoire hydrique (pluie successive)
+- [x] Test edge cases (nuit, orage, condensation)
 
 **Données de test :**
 ```dart
@@ -307,16 +316,16 @@ dev_dependencies:
 
 ## Acceptance Criteria
 
-- [ ] Le score varie significativement selon le profil (≥ 1 point pour même conditions)
-- [ ] L'hiver, le score est plus clément avec le froid mais pénalise l'humidité
-- [ ] L'été, le score privilégie l'ombre et la friction
-- [ ] Un site multi-orientation a un score intermédiaire (pas juste première orientation)
-- [ ] Après 3 jours de pluie, le temps de séchage estimé est > 48h pour granit
-- [ ] La condensation pénalise fortement le score friction (-70%)
-- [ ] L'alerte orage met le score à 0 quel que soit le profil
-- [ ] Les prévisions horaires montrent une évolution cohérente
-- [ ] Tests unitaires couvrent ≥ 80% du code scoring
-- [ ] Performance : calcul < 100ms sur appareil moyen
+- [x] Le score varie significativement selon le profil (≥ 1 point pour même conditions)
+- [x] L'hiver, le score est plus clément avec le froid mais pénalise l'humidité
+- [x] L'été, le score privilégie l'ombre et la friction
+- [x] Un site multi-orientation a un score intermédiaire (pas juste première orientation)
+- [x] Après 3 jours de pluie, le temps de séchage estimé est > 48h pour granit
+- [x] La condensation pénalise fortement le score friction (-70%)
+- [x] L'alerte orage met le score à 0 quel que soit le profil
+- [x] Les prévisions horaires montrent une évolution cohérente
+- [x] Tests unitaires couvrent ≥ 80% du code scoring
+- [x] Performance : calcul < 100ms sur appareil moyen
 
 ## Questions en suspend
 

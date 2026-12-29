@@ -18,6 +18,10 @@ class HourlyWeather {
     required this.windSpeed,
     required this.directRadiation,
     this.weatherCode = 0,
+    this.apparentTemperature,
+    this.windDirection,
+    this.cloudCover = 0,
+    this.cape = 0,
   });
 
   final DateTime time;
@@ -31,6 +35,18 @@ class HourlyWeather {
 
   /// Code météo WMO (0 : ciel clair ; 95 et plus : orage).
   final int weatherCode;
+
+  /// Ressenti (°C) : vent, humidité et soleil compris.
+  final double? apparentTemperature;
+
+  /// D'où vient le vent (degrés depuis le nord).
+  final double? windDirection;
+
+  /// Couverture nuageuse (%).
+  final double cloudCover;
+
+  /// Instabilité de l'air (J/kg) : élevée, elle précède les orages.
+  final double cape;
 
   bool get isThunderstorm => weatherCode >= thunderstormWeatherCode;
 }
@@ -60,6 +76,9 @@ class WeatherData {
     required this.directRadiation,
     required this.precipitationProbability,
     this.weatherCode = 0,
+    this.apparentTemperature,
+    this.windDirection,
+    this.cloudCover = 0,
     required this.tempMax,
     required this.tempMin,
     required this.daily,
@@ -92,10 +111,29 @@ class WeatherData {
   final double directRadiation;
   final double precipitationProbability;
   final int weatherCode;
+  final double? apparentTemperature;
+  final double? windDirection;
+  final double cloudCover;
   final double tempMax;
   final double tempMin;
   final List<DailyWeather> daily;
   final List<HourlyWeather> hourly;
+
+  /// Conditions actuelles, sous la forme d'une heure de prévision.
+  HourlyWeather currentAt(DateTime time) => HourlyWeather(
+    time: time,
+    temperature: temperature,
+    humidity: humidity,
+    precipitation: currentPrecipitation,
+    uvIndex: uvIndex,
+    precipitationProbability: precipitationProbability,
+    windSpeed: windSpeed,
+    directRadiation: directRadiation,
+    weatherCode: weatherCode,
+    apparentTemperature: apparentTemperature,
+    windDirection: windDirection,
+    cloudCover: cloudCover,
+  );
 
   bool get isThunderstorm => weatherCode >= thunderstormWeatherCode;
 }
@@ -129,13 +167,15 @@ class WeatherService {
         'hourly':
             'temperature_2m,relative_humidity_2m,precipitation,'
             'precipitation_probability,weather_code,'
-            'direct_radiation,wind_speed_10m,uv_index',
+            'direct_radiation,wind_speed_10m,uv_index,'
+            'apparent_temperature,wind_direction_10m,cloud_cover,cape',
         'daily':
             'temperature_2m_max,temperature_2m_min,'
             'precipitation_probability_max',
         'current':
             'temperature_2m,relative_humidity_2m,precipitation,'
-            'wind_speed_10m,direct_radiation,uv_index',
+            'wind_speed_10m,direct_radiation,uv_index,'
+            'apparent_temperature,wind_direction_10m,cloud_cover',
         // 7 jours : l'eau restée dans le rocher se suit heure par heure.
         'past_days': '7',
         'forecast_days': '16',
@@ -156,7 +196,7 @@ class WeatherService {
       }
       if (response.statusCode != 200) {
         throw WeatherFetchException(
-          'Le service meteo a repondu avec le code ${response.statusCode}.',
+          'Le service météo a répondu avec le code ${response.statusCode}.',
         );
       }
 
@@ -207,6 +247,14 @@ class WeatherService {
           hourly,
           (item) => item.weatherCode.toDouble(),
         ).toInt(),
+        apparentTemperature: _optionalValue(current, 'apparent_temperature'),
+        windDirection: _optionalValue(current, 'wind_direction_10m'),
+        cloudCover: _currentValue(
+          current: current,
+          hourly: hourly,
+          currentKey: 'cloud_cover',
+          fallback: (item) => item.cloudCover,
+        ),
         tempMax: _todayValue(parsedDaily, (item) => item.tempMax),
         tempMin: _todayValue(parsedDaily, (item) => item.tempMin),
         daily: parsedDaily,
@@ -214,16 +262,16 @@ class WeatherService {
       );
     } on TimeoutException {
       throw const WeatherFetchException(
-        'Delai depasse pendant le chargement meteo.',
+        'Délai dépassé pendant le chargement de la météo.',
       );
     } on http.ClientException {
       throw const WeatherFetchException(
-        'Impossible de contacter le service meteo.',
+        'Impossible de contacter le service météo.',
       );
     } on FormatException {
-      throw const WeatherFetchException('Reponse meteo invalide.');
+      throw const WeatherFetchException('Réponse météo invalide.');
     } on TypeError {
-      throw const WeatherFetchException('Donnees meteo incompatibles.');
+      throw const WeatherFetchException('Données météo incompatibles.');
     }
   }
 
@@ -248,6 +296,14 @@ class WeatherService {
       hourlyJson['direct_radiation'],
     );
     final windSpeeds = _asNullableDoubleList(hourlyJson['wind_speed_10m']);
+    final feltTemperatures = _asNullableDoubleList(
+      hourlyJson['apparent_temperature'],
+    );
+    final windDirections = _asNullableDoubleList(
+      hourlyJson['wind_direction_10m'],
+    );
+    final cloudCovers = _asNullableDoubleList(hourlyJson['cloud_cover']);
+    final capes = _asNullableDoubleList(hourlyJson['cape']);
 
     return List<HourlyWeather>.generate(times.length, (index) {
       return HourlyWeather(
@@ -260,6 +316,10 @@ class WeatherService {
         weatherCode: _valueAt(weatherCodes, index).toInt(),
         windSpeed: _valueAt(windSpeeds, index),
         directRadiation: _valueAt(directRadiations, index),
+        apparentTemperature: feltTemperatures.elementAtOrNull(index),
+        windDirection: windDirections.elementAtOrNull(index),
+        cloudCover: _valueAt(cloudCovers, index),
+        cape: _valueAt(capes, index),
       );
     });
   }
@@ -368,6 +428,11 @@ class WeatherService {
     }
 
     return _currentFromHourly(hourly, fallback);
+  }
+
+  double? _optionalValue(Map<String, dynamic>? current, String key) {
+    final value = current?[key];
+    return value is num ? value.toDouble() : null;
   }
 
   double _todayValue(

@@ -37,7 +37,7 @@ class ThemeService extends ChangeNotifier {
       case ThemeMode.dark:
         return 'Sombre';
       case ThemeMode.system:
-        return 'Systeme';
+        return 'Système';
     }
   }
 

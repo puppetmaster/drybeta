@@ -41,6 +41,10 @@ void main() {
       expect(weather.precipitationProbability, 40);
       expect(weather.weatherCode, 95);
       expect(weather.isThunderstorm, isTrue);
+      expect(weather.apparentTemperature, 16);
+      expect(weather.windDirection, 250);
+      expect(weather.cloudCover, 30);
+      expect(weather.hourly.last.cape, 900);
     });
 
     test('cumule correctement les 24 dernieres heures', () async {
@@ -84,18 +88,23 @@ void main() {
       expect(weather.hourly, hasLength(49));
     });
 
-    test('les extremes du jour sont ceux d aujourd hui, pas du premier jour passe', () async {
-      final now = DateTime(2026, 4, 24, 14);
-      final service = WeatherService(
-        client: MockClient((_) async => http.Response(_jsonPayload(now), 200)),
-        now: () => now,
-      );
+    test(
+      'les extremes du jour sont ceux d aujourd hui, pas du premier jour passe',
+      () async {
+        final now = DateTime(2026, 4, 24, 14);
+        final service = WeatherService(
+          client: MockClient(
+            (_) async => http.Response(_jsonPayload(now), 200),
+          ),
+          now: () => now,
+        );
 
-      final weather = await service.fetchWeather(47.0, 6.0);
+        final weather = await service.fetchWeather(47.0, 6.0);
 
-      expect(weather.tempMax, 23);
-      expect(weather.tempMin, 10);
-    });
+        expect(weather.tempMax, 23);
+        expect(weather.tempMin, 10);
+      },
+    );
 
     test('leve une exception en cas de timeout', () async {
       final service = WeatherService(
@@ -205,6 +214,9 @@ String _jsonPayload(DateTime now) {
       'uv_index': 5.8,
       'wind_speed_10m': 12,
       'direct_radiation': 650,
+      'apparent_temperature': 16,
+      'wind_direction_10m': 250,
+      'cloud_cover': 30,
     },
     'hourly': <String, dynamic>{
       'time': times,
@@ -216,6 +228,7 @@ String _jsonPayload(DateTime now) {
       'weather_code': weatherCodes,
       'direct_radiation': directRadiations,
       'wind_speed_10m': windSpeeds,
+      'cape': List<double>.filled(49, 900),
     },
     'daily': <String, dynamic>{
       'time': <String>['2026-04-23', '2026-04-24', '2026-04-25'],

@@ -101,10 +101,10 @@ class PlaceSearchException implements Exception {
     : this._('Impossible de contacter le service de recherche de lieux.');
 
   const PlaceSearchException.invalidResponse()
-    : this._('Le service de recherche a renvoye une reponse invalide.');
+    : this._('Le service de recherche a renvoyé une réponse invalide.');
 
   PlaceSearchException.http(int statusCode)
-    : this._('Le service de recherche a repondu avec le code $statusCode.');
+    : this._('Le service de recherche a répondu avec le code $statusCode.');
 
   final String message;
 }

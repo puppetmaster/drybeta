@@ -3,6 +3,7 @@ import 'package:meteogrimpe_app/controllers/site_controller.dart';
 import 'package:meteogrimpe_app/screens/site_detail.dart';
 import 'package:meteogrimpe_app/services/theme_service.dart';
 import 'package:meteogrimpe_app/utils/app_utils.dart';
+import 'package:meteogrimpe_app/widgets/settings_sheet.dart';
 import 'package:meteogrimpe_app/widgets/site_card.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -51,7 +52,8 @@ class _HomeScreenState extends State<HomeScreen> {
         return Scaffold(
           appBar: AppBar(
             leading: IconButton(
-              onPressed: () => _showThemeSheet(context),
+              onPressed: () => _showSettingsSheet(context),
+              tooltip: 'Réglages',
               icon: const Icon(Icons.menu_rounded),
             ),
             title: const Text('Mes Favoris'),
@@ -140,54 +142,15 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Future<void> _showThemeSheet(BuildContext context) async {
-    final themeService = widget.themeService;
-    final selectedMode = themeService.themeMode;
-
-    await showModalBottomSheet<void>(
+  Future<void> _showSettingsSheet(BuildContext context) {
+    return showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
-      builder: (context) {
-        final theme = Theme.of(context);
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Theme',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                for (final mode in ThemeMode.values)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(themeService.labelFor(mode)),
-                    trailing: mode == selectedMode
-                        ? Icon(
-                            Icons.check_circle,
-                            color: theme.colorScheme.primary,
-                          )
-                        : Icon(
-                            Icons.radio_button_unchecked,
-                            color: theme.textTheme.bodySmall?.color,
-                          ),
-                    onTap: () async {
-                      await themeService.setThemeMode(mode);
-                      if (context.mounted) {
-                        Navigator.of(context).pop();
-                      }
-                    },
-                  ),
-              ],
-            ),
-          ),
-        );
-      },
+      isScrollControlled: true,
+      builder: (_) => SettingsSheet(
+        profileService: widget.controller.profileService,
+        themeService: widget.themeService,
+      ),
     );
   }
 }
@@ -222,7 +185,7 @@ class _CurrentLocationSummaryCard extends StatelessWidget {
           ? _LocationFallback(
               message:
                   controller.placeErrorMessage ??
-                  'Active la position pour afficher la meteo locale.',
+                  'Active la position pour afficher la météo locale.',
               onPressed: controller.loadCurrentLocationWeather,
             )
           : Column(
@@ -335,7 +298,7 @@ class _CurrentLocationSummaryCard extends StatelessWidget {
                       value: '${weather.windSpeed.round()} km/h',
                     ),
                     _SummaryChip(
-                      label: 'Humidite',
+                      label: 'Humidité',
                       value: '${weather.humidity.round()}%',
                     ),
                     _SummaryChip(

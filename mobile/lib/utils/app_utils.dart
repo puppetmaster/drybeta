@@ -139,10 +139,10 @@ String getWeatherLabelFromWeather(WeatherData weather) {
     return 'Risque de pluie';
   }
   if (weather.directRadiation > 400) {
-    return 'Bien ensoleille';
+    return 'Bien ensoleillé';
   }
   if (weather.directRadiation > 120) {
-    return 'Eclaircies';
+    return 'Éclaircies';
   }
   return 'Ciel variable';
 }

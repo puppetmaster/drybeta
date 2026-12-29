@@ -19,6 +19,9 @@ class Site {
   final List<String> climbingType;
   final String? remarks;
 
+  /// Part des voies par orientation ; null : inconnue.
+  final Map<String, double>? sectorDistribution;
+
   const Site({
     required this.nom,
     required this.latitude,
@@ -36,6 +39,7 @@ class Site {
     this.maxGrade,
     required this.climbingType,
     this.remarks,
+    this.sectorDistribution,
   });
 
   factory Site.fromJson(Map<String, dynamic> json) {
@@ -56,13 +60,33 @@ class Site {
       maxGrade: json['max_grade'] as String?,
       climbingType: List<String>.from(json['climbing_type'] as List),
       remarks: json['remarks'] as String?,
+      sectorDistribution: (json['sector_distribution'] as Map<String, dynamic>?)
+          ?.map((key, value) => MapEntry(key, (value as num).toDouble())),
     );
   }
 
-  // Azimut moyen de la première orientation (pour les calculs CCS)
-  double get primaryAzimuth => _orientationToAzimuth(
-        wallOrientations.isNotEmpty ? wallOrientations.first : 'sud',
+  /// Azimut → part des voies (total 1). Sans [sectorDistribution], les
+  /// orientations se partagent les voies à égalité.
+  Map<double, double> get sectors {
+    final known = sectorDistribution?.entries.where((e) => e.value > 0);
+    final shares = known != null && known.isNotEmpty
+        ? Map<String, double>.fromEntries(known)
+        : <String, double>{
+            for (final o
+                in wallOrientations.isEmpty ? const ['sud'] : wallOrientations)
+              o: 1,
+          };
+    final total = shares.values.fold<double>(0, (sum, v) => sum + v);
+    final result = <double, double>{};
+    shares.forEach((orientation, share) {
+      result.update(
+        _orientationToAzimuth(orientation),
+        (value) => value + share / total,
+        ifAbsent: () => share / total,
       );
+    });
+    return result;
+  }
 
   static double _orientationToAzimuth(String orientation) {
     const map = {
