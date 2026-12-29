@@ -95,10 +95,7 @@ void main() {
     tester,
   ) async {
     await start(tester);
-    expect(
-      find.textContaining(RegExp(r'^Air à \d+°, vent \d+\u00a0km/h')),
-      findsOne,
-    );
+    expect(find.bySemanticsLabel(RegExp(r'\d+°, air à \d+\u00a0h')), findsOne);
     expect(
       find.textContaining(RegExp(r'°, vent \d+\u00a0km/h$')),
       findsWidgets,

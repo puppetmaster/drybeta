@@ -123,6 +123,9 @@ class RockScenePainter extends CustomPainter {
     Offset(150, 70),
   ];
 
+  /// Ce qui s'écrit sur la paroi : sombre dans les deux thèmes.
+  static const Color ink = Color(0xFF221B15);
+
   static double wallWidth(double height) => height * _wall.width / _wall.height;
 
   @override
@@ -195,18 +198,18 @@ class RockScenePainter extends CustomPainter {
       }
     }
 
-    final ink = Paint()
-      ..color = const Color(0xFF221B15)
+    final line = Paint()
+      ..color = ink
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.5;
     final route = Path()..addPolygon(_route, false);
     for (final metric in route.computeMetrics()) {
       for (var d = 0.0; d < metric.length; d += 13) {
-        canvas.drawPath(metric.extractPath(d, d + 7), ink);
+        canvas.drawPath(metric.extractPath(d, d + 7), line);
       }
     }
     if (showsBolts) {
-      fill.color = ink.color;
+      fill.color = ink;
       for (final bolt in _route.sublist(1, _route.length - 1)) {
         canvas.drawCircle(bolt, 5, fill);
       }

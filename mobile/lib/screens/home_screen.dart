@@ -161,6 +161,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ? top.nom
             : 'Au mieux : ${top.nom}',
         score: topDay == null || topDay.isClosed ? null : topDay.best,
+        start: topDay?.at(topDay.startHour),
         lines: topDay == null ? const [] : _reasons(topDay),
         state: topDay == null
             ? RockState.dry
@@ -234,8 +235,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final rain = day.rain;
     return [
       'Rocher sec, à ${start.score.rockTemperature.round()}°',
-      'Air à ${start.weather.temperature.round()}°, '
-          'vent ${start.weather.windSpeed.round()}\u00a0km/h',
+      'Vent ${start.weather.windSpeed.round()}\u00a0km/h',
       if (storm != null) 'Orage possible vers ${hourText(storm.hour)}',
       if (rain != null)
         'Pluie vers ${hourText(rain.hour)}'
@@ -276,6 +276,7 @@ class _Hero extends StatelessWidget {
     this.tabs,
     this.subtitle,
     this.score,
+    this.start,
     this.lines = const [],
     this.onTap,
   });
@@ -284,6 +285,9 @@ class _Hero extends StatelessWidget {
   final String title;
   final String? subtitle;
   final double? score;
+
+  /// L'heure dont la température s'affiche sur la paroi.
+  final HourForecast? start;
   final List<String> lines;
   final RockState state;
   final VoidCallback? onTap;
@@ -318,85 +322,97 @@ class _Hero extends StatelessWidget {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(minHeight: 300),
                   child: MergeSemantics(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 18, 24, 20),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.only(right: 24),
-                            child: Text(
-                              title,
-                              style: ink(
-                                archivo(
-                                  31,
-                                  weight: 800,
-                                  width: 80,
-                                  height: 1.02,
+                    child: Stack(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(24, 18, 24, 20),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.only(right: 24),
+                                child: Text(
+                                  title,
+                                  style: ink(
+                                    archivo(
+                                      31,
+                                      weight: 800,
+                                      width: 80,
+                                      height: 1.02,
+                                    ),
+                                  ),
                                 ),
                               ),
-                            ),
-                          ),
-                          Padding(
-                            // la paroi occupe la droite
-                            padding: EdgeInsets.only(
-                              right:
-                                  RockScenePainter.wallWidth(_wallHeight) - 24,
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                if (subtitle != null)
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 6),
-                                    child: Text(
-                                      subtitle!,
-                                      style: ink(
-                                        archivo(21, weight: 700, width: 88),
-                                      ),
-                                    ),
-                                  ),
-                                if (score != null)
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 14),
-                                    child: Text.rich(
-                                      TextSpan(
-                                        text: fr(score!),
-                                        style: ink(
-                                          archivo(
-                                            60,
-                                            weight: 800,
-                                            width: 75,
-                                            height: 1,
-                                            spacing: -1.8,
+                              Padding(
+                                // la paroi occupe la droite
+                                padding: EdgeInsets.only(
+                                  right:
+                                      RockScenePainter.wallWidth(_wallHeight) -
+                                      24,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    if (subtitle != null)
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 6),
+                                        child: Text(
+                                          subtitle!,
+                                          style: ink(
+                                            archivo(21, weight: 700, width: 88),
                                           ),
                                         ),
-                                        children: [
+                                      ),
+                                    if (score != null)
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 14),
+                                        child: Text.rich(
                                           TextSpan(
-                                            text: ' sur\u00a010',
+                                            text: fr(score!),
                                             style: ink(
                                               archivo(
-                                                17,
-                                                weight: 600,
-                                                spacing: 0,
+                                                60,
+                                                weight: 800,
+                                                width: 75,
+                                                height: 1,
+                                                spacing: -1.8,
                                               ),
                                             ),
+                                            children: [
+                                              TextSpan(
+                                                text: ' sur\u00a010',
+                                                style: ink(
+                                                  archivo(
+                                                    17,
+                                                    weight: 600,
+                                                    spacing: 0,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
                                           ),
-                                        ],
+                                        ),
                                       ),
-                                    ),
-                                  ),
-                                const SizedBox(height: 10),
-                                for (final line in lines)
-                                  Text(
-                                    line,
-                                    style: ink(archivo(15, height: 1.35)),
-                                  ),
-                              ],
-                            ),
+                                    const SizedBox(height: 10),
+                                    for (final line in lines)
+                                      Text(
+                                        line,
+                                        style: ink(archivo(15, height: 1.35)),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
+                        ),
+                        if (start case final start?)
+                          Positioned(
+                            right: 16,
+                            bottom: 84,
+                            width: RockScenePainter.wallWidth(_wallHeight) - 44,
+                            child: _WallTemperature(start),
+                          ),
+                      ],
                     ),
                   ),
                 ),
@@ -407,6 +423,62 @@ class _Hero extends StatelessWidget {
       ),
     );
   }
+}
+
+/// La température de l'air, en grand sur la paroi. Un liseré clair la garde
+/// lisible sur le rocher sec comme sur les pans mouillés.
+class _WallTemperature extends StatelessWidget {
+  const _WallTemperature(this.hour);
+
+  final HourForecast hour;
+
+  @override
+  Widget build(BuildContext context) {
+    final degrees = '${hour.weather.temperature.round()}°'.replaceFirst(
+      '-',
+      '−',
+    );
+    final time = 'air à ${hourText(hour.hour)}';
+    return Semantics(
+      label: '$degrees, $time',
+      excludeSemantics: true,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Column(
+          children: [
+            _outlined(
+              context,
+              degrees,
+              archivo(68, weight: 800, width: 75, height: 1, spacing: -1.8),
+              9,
+            ),
+            _outlined(context, time, archivo(15, weight: 700), 6),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _outlined(
+    BuildContext context,
+    String text,
+    TextStyle style,
+    double outline,
+  ) => Stack(
+    children: [
+      Text(
+        text,
+        style: style.copyWith(
+          foreground: Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeJoin = StrokeJoin.round
+            ..strokeWidth = outline
+            ..color = context.dry.rockLight,
+        ),
+      ),
+      Text(text, style: style.copyWith(color: RockScenePainter.ink)),
+    ],
+  );
 }
 
 class _Action extends StatelessWidget {
