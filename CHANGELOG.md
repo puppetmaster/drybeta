@@ -7,6 +7,7 @@ Une version se publie en datant sa section : voir [docs/PUBLICATION.md](docs/PUB
 - Note de grimpe refaite : profil du grimpeur, saison, toutes les orientations du site, eau gardée par le rocher sur 7 jours.
 - Nouvelle interface, claire et sombre. L'accueil répond à « où grimper, et quand ? » pour aujourd'hui et les 4 jours suivants : le meilleur favori, puis les autres.
 - Fiche d'un site : paroi bleue quand elle est mouillée, meilleur moment de la journée, et un curseur d'heure qui recalcule la note, le conseil et les quatre critères.
+- Température, vent, humidité et pluie sur la fiche, à l'heure choisie ; résumé du jour sous chaque site.
 - « Voir toute la météo » : graphiques heure par heure, séchage du rocher sur 12 jours, détail du calcul de la note et tableau à 16 jours.
 - Recherche unique par site, village ou lieu. Tous les sites s'ouvrent, favoris ou non. Elle remplace les onglets Sites et Météo.
 - « Autour de moi » range les sites par distance, chacun avec sa propre météo. L'appli ne demande plus la position au lancement.

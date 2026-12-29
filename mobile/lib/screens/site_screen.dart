@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:meteogrimpe_app/controllers/site_controller.dart';
 import 'package:meteogrimpe_app/models/site.dart';
 import 'package:meteogrimpe_app/screens/technical_screen.dart';
+import 'package:meteogrimpe_app/services/scoring/ci_calculator.dart';
 import 'package:meteogrimpe_app/services/site_forecast.dart';
+import 'package:meteogrimpe_app/services/weather.dart';
 import 'package:meteogrimpe_app/theme/dry_theme.dart';
 import 'package:meteogrimpe_app/utils/app_utils.dart';
 import 'package:meteogrimpe_app/utils/format.dart';
+import 'package:meteogrimpe_app/widgets/weather_strip.dart';
 import 'package:meteogrimpe_app/widgets/day_bar.dart';
 import 'package:meteogrimpe_app/widgets/hour_slider.dart';
 import 'package:meteogrimpe_app/widgets/rock_scene.dart';
@@ -128,6 +131,8 @@ class _SiteScreenState extends State<SiteScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            WeatherStrip(selected.weather),
+            const SizedBox(height: 16),
             // deux lignes réservées : le reste ne saute pas quand l'heure change
             ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 48),
@@ -164,6 +169,9 @@ class _SiteScreenState extends State<SiteScreen> {
     ];
   }
 
+  double _felt(HourlyWeather w) =>
+      w.apparentTemperature ?? windChill(w.temperature, w.windSpeed);
+
   List<(String, double, String)> _criteria(HourForecast h) => [
     ('Sécheresse', h.score.rdi, h.isWet ? 'Rocher mouillé' : 'Rocher sec'),
     (
@@ -171,15 +179,9 @@ class _SiteScreenState extends State<SiteScreen> {
       h.score.fi,
       h.score.hasCondensation
           ? 'Condensation sur le rocher'
-          : 'Rocher à ${h.score.rockTemperature.round()}°, '
-                'air à ${h.weather.humidity.round()} %',
+          : 'Rocher à ${h.score.rockTemperature.round()}°',
     ),
-    (
-      'Confort',
-      h.score.ci,
-      '${h.weather.temperature.round()}°, '
-          'vent ${h.weather.windSpeed.round()} km/h',
-    ),
+    ('Confort', h.score.ci, 'Ressenti ${_felt(h.weather).round()}°'),
     (
       'Stabilité',
       h.score.si,
@@ -332,7 +334,7 @@ class _Scene extends StatelessWidget {
   String _word(HourForecast h) {
     if (site.isClosedOn(h.time)) return 'Accès interdit';
     if (h.score.thunderstormAlert) return 'Orage proche';
-    if (h.isRaining) return 'Pluie';
+    if (h.isRaining) return 'Il pleut';
     if (h.isWet) {
       final dryAt = forecast!.dryAfter(h.time);
       if (dryAt == null) return 'Mouillé, pas sec avant 16 jours';

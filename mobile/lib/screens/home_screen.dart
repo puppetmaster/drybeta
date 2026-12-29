@@ -224,14 +224,18 @@ class _HomeScreenState extends State<HomeScreen> {
 
   List<String> _reasons(DayForecast day) {
     if (!day.isGood) {
-      return [for (final part in day.sentence.split(', ')) capitalize(part)];
+      return [
+        for (final part in day.sentence.split(', ')) capitalize(part),
+        capitalize(day.weatherSummary),
+      ];
     }
     final start = day.at(day.startHour);
     final storm = day.stormRisk;
     final rain = day.rain;
     return [
       'Rocher sec, à ${start.score.rockTemperature.round()}°',
-      'Vent ${start.weather.windSpeed.round()} km/h',
+      'Air à ${start.weather.temperature.round()}°, '
+          'vent ${start.weather.windSpeed.round()}\u00a0km/h',
       if (storm != null) 'Orage possible vers ${hourText(storm.hour)}',
       if (rain != null)
         'Pluie vers ${hourText(rain.hour)}'

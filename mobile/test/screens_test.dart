@@ -91,6 +91,25 @@ void main() {
     expect(find.text('Saffres'), findsOne);
   });
 
+  testWidgets('température et vent se lisent sans ouvrir les graphiques', (
+    tester,
+  ) async {
+    await start(tester);
+    expect(
+      find.textContaining(RegExp(r'^Air à \d+°, vent \d+\u00a0km/h')),
+      findsOne,
+    );
+    expect(
+      find.textContaining(RegExp(r'°, vent \d+\u00a0km/h$')),
+      findsWidgets,
+    );
+
+    await open(tester, find.text('Saffres'));
+    for (final label in ['Air', 'Vent', 'Humidité', 'Pluie']) {
+      expect(find.text(label), findsOne);
+    }
+  });
+
   testWidgets('un orage demain : l’accueil le dit', (tester) async {
     await start(tester, weather: testWeather(storms: {24 + 16}));
     await tester.tap(find.text('Dim.'));
@@ -156,7 +175,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<Slider>(slider).value, 7);
     expect(find.text('7\u00a0h'), findsOne);
-    expect(find.text('Pluie'), findsOne);
+    expect(find.text('Il pleut'), findsOne);
     expect(find.text('Attends que le rocher sèche.'), findsOne);
 
     // glisser au doigt jusqu'à 15 h
