@@ -6,6 +6,7 @@ import 'package:meteogrimpe_app/services/site_forecast.dart';
 import 'package:meteogrimpe_app/models/site.dart';
 import 'package:meteogrimpe_app/theme/dry_theme.dart';
 import 'package:meteogrimpe_app/utils/format.dart';
+import 'package:meteogrimpe_app/widgets/topo_scene.dart';
 
 /// Ce que la paroi dessinée montre d'une heure : bleue si elle est mouillée,
 /// claire si le soleil la touche.
@@ -86,8 +87,8 @@ class RockScenePainter extends CustomPainter {
   final bool sunMoves;
 
   // tracé dans un carré de 258 sur 334, le bas à droite calé sur l'écran
-  static const Size _wall = Size(258, 334);
-  static const List<List<Offset>> _rows = [
+  static const Size wall = Size(258, 334);
+  static const List<List<Offset>> rows = [
     [
       Offset(44, 118),
       Offset(82, 54),
@@ -113,7 +114,7 @@ class RockScenePainter extends CustomPainter {
       Offset(258, 334),
     ],
   ];
-  static const List<Offset> _route = [
+  static const List<Offset> route = [
     Offset(130, 328),
     Offset(122, 280),
     Offset(136, 234),
@@ -123,24 +124,30 @@ class RockScenePainter extends CustomPainter {
     Offset(150, 70),
   ];
 
-  static double wallWidth(double height) => height * _wall.width / _wall.height;
+  static double wallWidth(double height) => height * wall.width / wall.height;
+
+  Offset sunCenter(Size size) {
+    if (!sunMoves) {
+      return Offset(size.width - 58, size.height - wallHeight + 12);
+    }
+    final progress =
+        ((state.hour - firstClimbingHour) /
+                (lastClimbingHour - firstClimbingHour))
+            .clamp(0.0, 1.0);
+    return Offset(
+      92 + progress * (size.width - 170),
+      42 - 10 * math.sin(progress * math.pi),
+    );
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (colors.isTopo) return paintTopoScene(canvas, size, this);
     canvas.clipRect(Offset.zero & size);
     final fill = Paint()..isAntiAlias = true;
 
     if (state.showsSun) {
-      final progress =
-          (state.hour - firstClimbingHour) /
-          (lastClimbingHour - firstClimbingHour);
-      final center = sunMoves
-          ? Offset(
-              92 + progress.clamp(0, 1) * (size.width - 170),
-              42 - 10 * math.sin(progress.clamp(0, 1) * math.pi),
-            )
-          : Offset(size.width - 58, size.height - wallHeight + 12);
-      canvas.drawCircle(center, 22, fill..color = colors.disc);
+      canvas.drawCircle(sunCenter(size), 22, fill..color = colors.disc);
     }
 
     if (showsHill) {
@@ -154,10 +161,10 @@ class RockScenePainter extends CustomPainter {
       canvas.drawPath(hill, fill..color = colors.hill);
     }
 
-    final scale = wallHeight / _wall.height;
+    final scale = wallHeight / wall.height;
     canvas
       ..save()
-      ..translate(size.width - _wall.width * scale, size.height - wallHeight)
+      ..translate(size.width - wall.width * scale, size.height - wallHeight)
       ..scale(scale);
 
     final faces = state.isSunny
@@ -179,8 +186,8 @@ class RockScenePainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 0.8;
     for (var row = 0; row < 2; row++) {
-      final top = _rows[row];
-      final bottom = _rows[row + 1];
+      final top = rows[row];
+      final bottom = rows[row + 1];
       for (var i = 0; i < 5; i++) {
         final isWet = state.isWet && (state.isSoaked || (i + row).isEven);
         final color = isWet
@@ -199,15 +206,15 @@ class RockScenePainter extends CustomPainter {
       ..color = const Color(0xFF221B15)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.5;
-    final route = Path()..addPolygon(_route, false);
-    for (final metric in route.computeMetrics()) {
+    final path = Path()..addPolygon(route, false);
+    for (final metric in path.computeMetrics()) {
       for (var d = 0.0; d < metric.length; d += 13) {
         canvas.drawPath(metric.extractPath(d, d + 7), ink);
       }
     }
     if (showsBolts) {
       fill.color = ink.color;
-      for (final bolt in _route.sublist(1, _route.length - 1)) {
+      for (final bolt in route.sublist(1, route.length - 1)) {
         canvas.drawCircle(bolt, 5, fill);
       }
     }
@@ -218,5 +225,6 @@ class RockScenePainter extends CustomPainter {
   bool shouldRepaint(RockScenePainter old) =>
       old.colors != colors ||
       old.state != state ||
-      old.wallHeight != wallHeight;
+      old.wallHeight != wallHeight ||
+      old.showsHill != showsHill;
 }

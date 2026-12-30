@@ -25,8 +25,48 @@ class _DayBarPainter extends CustomPainter {
   final DayForecast day;
   final DryColors colors;
 
+  /// Comme à l'impression : un cadre noir, l'eau hachurée, le bon créneau rouge.
+  void _paintTopo(Canvas canvas, Size size) {
+    double x(num hour) =>
+        (hour - firstClimbingHour) /
+        (lastClimbingHour - firstClimbingHour) *
+        size.width;
+    final pen = Paint()
+      ..color = colors.onGround
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    canvas
+      ..save()
+      ..clipRect(Offset.zero & size);
+    for (final h in day.climbing) {
+      if (!h.isWet && !h.isRaining) continue;
+      canvas
+        ..save()
+        ..clipRect(Rect.fromLTRB(x(h.hour), 0, x(h.hour + 1), size.height));
+      for (var d = -size.height; d < size.width; d += 3.5) {
+        canvas.drawLine(
+          Offset(d, size.height),
+          Offset(d + size.height, 0),
+          pen,
+        );
+      }
+      canvas.restore();
+    }
+    final window = day.window;
+    if (window != null && day.isGood) {
+      canvas.drawRect(
+        Rect.fromLTRB(x(window.start.hour), 0, x(window.end.hour), size.height),
+        Paint()..color = colors.barIdeal,
+      );
+    }
+    canvas
+      ..drawRect((Offset.zero & size).deflate(0.5), pen)
+      ..restore();
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
+    if (colors.isTopo) return _paintTopo(canvas, size);
     canvas.clipRRect(
       RRect.fromRectAndRadius(
         Offset.zero & size,

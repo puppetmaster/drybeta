@@ -68,7 +68,7 @@ class SiteRow extends StatelessWidget {
                           Expanded(
                             child: Text(
                               name,
-                              style: archivo(18, weight: 700, width: 90),
+                              style: context.type(18, weight: 700, width: 90),
                             ),
                           ),
                           const SizedBox(width: 12),
@@ -78,7 +78,7 @@ class SiteRow extends StatelessWidget {
                               semanticsLabel: day.isClosed
                                   ? 'Fermé'
                                   : '${fr(day.best)} sur 10',
-                              style: archivo(20, weight: 800),
+                              style: context.type(20, weight: 800),
                             ),
                         ],
                       ),
@@ -87,19 +87,19 @@ class SiteRow extends StatelessWidget {
                           padding: const EdgeInsets.only(top: 2),
                           child: Text(
                             detail!,
-                            style: archivo(14, color: c.soft),
+                            style: context.type(14, color: c.soft),
                           ),
                         ),
                       if (text != null)
                         Padding(
                           padding: const EdgeInsets.only(top: 2),
-                          child: Text(text, style: archivo(15)),
+                          child: Text(text, style: context.type(15)),
                         ),
                       if (day != null) ...[
                         const SizedBox(height: 2),
                         Text(
                           day.weatherSummary,
-                          style: archivo(15, color: c.soft),
+                          style: context.type(15, color: c.soft),
                         ),
                         const SizedBox(height: 8),
                         DayBar(day: day),

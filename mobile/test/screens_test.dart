@@ -11,6 +11,7 @@ import 'package:meteogrimpe_app/models/climber_profile.dart';
 import 'package:meteogrimpe_app/models/site.dart';
 import 'package:meteogrimpe_app/screens/home_screen.dart';
 import 'package:meteogrimpe_app/services/weather.dart';
+import 'package:meteogrimpe_app/theme/dry_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fakes.dart';
@@ -29,6 +30,7 @@ void main() {
     Size size = const Size(390, 844),
     double textScale = 1,
     Brightness brightness = Brightness.light,
+    String? theme,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -38,7 +40,10 @@ void main() {
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearAllTestValues);
     rootBundle.clear();
-    SharedPreferences.setMockInitialValues({'favorite_sites': favorites});
+    SharedPreferences.setMockInitialValues({
+      'favorite_sites': favorites,
+      'theme_mode': ?theme,
+    });
 
     final fake = FakeWeather(
       hasNetwork ? weather ?? testWeather() : null,
@@ -324,10 +329,24 @@ void main() {
     expect(find.textContaining('Open-Meteo.com'), findsOne);
   });
 
-  for (final (name, size, textScale, brightness) in [
-    ('petit écran', const Size(320, 568), 1.0, Brightness.light),
-    ('texte doublé', const Size(360, 740), 2.0, Brightness.dark),
-    ('tablette', const Size(1000, 700), 1.0, Brightness.light),
+  testWidgets('le thème Topo 1955 se choisit et reste choisi', (tester) async {
+    await start(tester);
+    await tester.tap(find.byTooltip('Réglages'));
+    await tester.pumpAndSettle();
+    await open(tester, find.text('Topo 1955'));
+
+    final context = tester.element(find.text('Topo 1955'));
+    expect(context.dry.isTopo, isTrue);
+    final preferences = await SharedPreferences.getInstance();
+    expect(preferences.getString('theme_mode'), 'topo');
+  });
+
+  for (final (name, size, textScale, brightness, theme) in [
+    ('petit écran', const Size(320, 568), 1.0, Brightness.light, null),
+    ('texte doublé', const Size(360, 740), 2.0, Brightness.dark, null),
+    ('tablette', const Size(1000, 700), 1.0, Brightness.light, null),
+    ('topo, petit écran', const Size(320, 568), 1.0, Brightness.light, 'topo'),
+    ('topo, texte doublé', const Size(360, 740), 2.0, Brightness.dark, 'topo'),
   ]) {
     testWidgets('$name : tous les écrans s’affichent sans déborder', (
       tester,
@@ -338,6 +357,7 @@ void main() {
         size: size,
         textScale: textScale,
         brightness: brightness,
+        theme: theme,
       );
       await open(tester, find.text('Saffres'));
       await open(tester, find.text('Voir toute la météo'));

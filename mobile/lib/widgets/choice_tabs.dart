@@ -31,9 +31,9 @@ class ChoiceTabs extends StatelessWidget {
             selected: i == selected,
             child: Material(
               color: i == selected ? foreground : Colors.transparent,
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: context.dry.corner,
               child: InkWell(
-                borderRadius: BorderRadius.circular(6),
+                borderRadius: context.dry.corner,
                 onTap: () => onSelected(i),
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(minHeight: 48),
@@ -42,9 +42,9 @@ class ChoiceTabs extends StatelessWidget {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Text(labels[i], style: _style(i, 15, 700)),
+                        Text(labels[i], style: _style(context, i, 15, 700)),
                         if (words != null)
-                          Text(words![i], style: _style(i, 14, 500)),
+                          Text(words![i], style: _style(context, i, 14, 500)),
                       ],
                     ),
                   ),
@@ -56,10 +56,11 @@ class ChoiceTabs extends StatelessWidget {
     ],
   );
 
-  TextStyle _style(int i, double size, double weight) => archivo(
-    size,
-    weight: weight,
-    height: 1.2,
-    color: i == selected ? background : foreground,
-  );
+  TextStyle _style(BuildContext context, int i, double size, double weight) =>
+      context.type(
+        size,
+        weight: weight,
+        height: 1.2,
+        color: i == selected ? background : foreground,
+      );
 }

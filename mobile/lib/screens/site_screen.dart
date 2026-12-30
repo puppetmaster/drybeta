@@ -110,12 +110,12 @@ class _SiteScreenState extends State<SiteScreen> {
           padding: const EdgeInsets.fromLTRB(24, 14, 24, 0),
           child: Text(
             '$error ${_controller.weatherAgeOf(_site)}.',
-            style: archivo(15, weight: 600),
+            style: context.type(15, weight: 600),
           ),
         ),
       Padding(
         padding: const EdgeInsets.fromLTRB(24, 14, 24, 10),
-        child: Text(sentence, style: archivo(16, weight: 600)),
+        child: Text(sentence, style: context.type(16, weight: 600)),
       ),
       HourSlider(
         min: firstClimbingHour,
@@ -142,7 +142,7 @@ class _SiteScreenState extends State<SiteScreen> {
                   day.isClosed
                       ? 'Accès interdit ce jour-là : choisis un autre site.'
                       : selected.score.advice,
-                  style: archivo(18, weight: 700, height: 1.25),
+                  style: context.type(18, weight: 700, height: 1.25),
                 ),
               ),
             ),
@@ -222,7 +222,8 @@ class _Scene extends StatelessWidget {
           state: state,
           wallHeight: _wallHeight,
           showsBolts: true,
-          showsHill: true,
+          // au trait, elle gênerait la lecture d'un texte agrandi
+          showsHill: !c.isTopo || !isLargeText(context),
           sunMoves: true,
         ),
         child: Column(
@@ -247,7 +248,7 @@ class _Scene extends StatelessWidget {
                     header: true,
                     child: Text(
                       site.nom,
-                      style: archivo(
+                      style: context.type(
                         30,
                         weight: 800,
                         width: 80,
@@ -259,7 +260,7 @@ class _Scene extends StatelessWidget {
                   const SizedBox(height: 6),
                   Text(
                     _description,
-                    style: archivo(15, height: 1.35, color: c.ink),
+                    style: context.type(15, height: 1.35, color: c.ink),
                   ),
                 ],
               ),
@@ -286,20 +287,24 @@ class _Scene extends StatelessWidget {
                                 fr(selected.score.ccs),
                                 semanticsLabel:
                                     '${fr(selected.score.ccs)} sur 10',
-                                style: archivo(
+                                style: context.type(
                                   84,
                                   weight: 800,
                                   width: 75,
                                   height: 0.95,
                                   spacing: -2.5,
-                                  color: c.ink,
+                                  color: c.figure,
                                 ),
                               ),
                             ),
                             const SizedBox(height: 8),
                             Text(
                               _word(selected),
-                              style: archivo(17, weight: 700, color: c.ink),
+                              style: context.type(
+                                17,
+                                weight: 700,
+                                color: c.ink,
+                              ),
                             ),
                           ],
                         ),
@@ -362,7 +367,7 @@ class _AccessNote extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         border: Border.all(color: c.onGround, width: 2),
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: context.dry.corner,
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -372,7 +377,7 @@ class _AccessNote extends StatelessWidget {
           Expanded(
             child: Text(
               '$note Vérifie sur place : les dates peuvent changer.',
-              style: archivo(15, weight: 600, height: 1.3),
+              style: context.type(15, weight: 600, height: 1.3),
             ),
           ),
         ],
@@ -395,7 +400,7 @@ class _Criterion extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.dry;
-    final title = Text(name, style: archivo(15, weight: 700, width: 95));
+    final title = Text(name, style: context.type(15, weight: 700, width: 95));
     final isLarge = isLargeText(context);
 
     return MergeSemantics(
@@ -416,7 +421,7 @@ class _Criterion extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (isLarge) title,
-                  Text(why, style: archivo(15, width: 95)),
+                  Text(why, style: context.type(15, width: 95)),
                   const SizedBox(height: 4),
                   ExcludeSemantics(
                     child: LinearProgressIndicator(
@@ -435,7 +440,7 @@ class _Criterion extends StatelessWidget {
               child: Text(
                 fr(value),
                 textAlign: TextAlign.end,
-                style: archivo(17, weight: 800),
+                style: context.type(17, weight: 800),
               ),
             ),
           ],
@@ -471,7 +476,7 @@ class _Missing extends StatelessWidget {
               isLoading
                   ? 'Chargement de la météo'
                   : error ?? 'Météo indisponible',
-              style: archivo(17, weight: 600),
+              style: context.type(17, weight: 600),
             ),
             if (!isLoading) ...[
               const SizedBox(height: 16),

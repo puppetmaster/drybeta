@@ -68,7 +68,7 @@ class _TechnicalScreenState extends State<TechnicalScreen> {
                       ? Center(
                           child: Text(
                             'Météo indisponible',
-                            style: archivo(17, weight: 600),
+                            style: context.type(17, weight: 600),
                           ),
                         )
                       : ListView(
@@ -122,7 +122,7 @@ class _TechnicalScreenState extends State<TechnicalScreen> {
         if (site.nom == _site.nom || widget.controller.isFavorite(site.nom))
           if (widget.controller.forecastFor(site) != null) site,
     ];
-    final style = archivo(24, weight: 800, width: 80, color: c.ink);
+    final style = context.type(24, weight: 800, width: 80, color: c.ink);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
@@ -185,7 +185,7 @@ class _TechnicalScreenState extends State<TechnicalScreen> {
                   child: FittedBox(
                     child: Text(
                       view.label,
-                      style: archivo(15, weight: 700, color: c.ink),
+                      style: context.type(15, weight: 700, color: c.ink),
                     ),
                   ),
                 ),

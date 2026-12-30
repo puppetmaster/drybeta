@@ -1,5 +1,18 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+/// Les thèmes de l'appli. [name] est ce qui est enregistré sur le téléphone.
+enum AppTheme {
+  system('Système'),
+  light('Clair'),
+  dark('Sombre'),
+  topo('Topo 1955', 'Deux encres sur papier, falaise dessinée à la plume');
+
+  const AppTheme(this.label, [this.description]);
+
+  final String label;
+  final String? description;
+}
 
 class ThemeService extends ChangeNotifier {
   ThemeService({SharedPreferences? preferences}) : _preferences = preferences;
@@ -7,59 +20,24 @@ class ThemeService extends ChangeNotifier {
   static const String _storageKey = 'theme_mode';
 
   final SharedPreferences? _preferences;
-  ThemeMode _themeMode = ThemeMode.system;
+  AppTheme _theme = AppTheme.system;
 
-  ThemeMode get themeMode => _themeMode;
+  AppTheme get theme => _theme;
 
   Future<void> load() async {
     final preferences = _preferences ?? await SharedPreferences.getInstance();
-    final value = preferences.getString(_storageKey);
-    _themeMode = _themeModeFromString(value);
+    _theme =
+        AppTheme.values.asNameMap()[preferences.getString(_storageKey)] ??
+        AppTheme.system;
     notifyListeners();
   }
 
-  Future<void> setThemeMode(ThemeMode themeMode) async {
-    if (_themeMode == themeMode) {
-      return;
-    }
-
-    _themeMode = themeMode;
+  Future<void> setTheme(AppTheme theme) async {
+    if (_theme == theme) return;
+    _theme = theme;
     notifyListeners();
 
     final preferences = _preferences ?? await SharedPreferences.getInstance();
-    await preferences.setString(_storageKey, _themeModeToString(themeMode));
-  }
-
-  String labelFor(ThemeMode themeMode) {
-    switch (themeMode) {
-      case ThemeMode.light:
-        return 'Clair';
-      case ThemeMode.dark:
-        return 'Sombre';
-      case ThemeMode.system:
-        return 'Système';
-    }
-  }
-
-  String _themeModeToString(ThemeMode themeMode) {
-    switch (themeMode) {
-      case ThemeMode.light:
-        return 'light';
-      case ThemeMode.dark:
-        return 'dark';
-      case ThemeMode.system:
-        return 'system';
-    }
-  }
-
-  ThemeMode _themeModeFromString(String? value) {
-    switch (value) {
-      case 'light':
-        return ThemeMode.light;
-      case 'dark':
-        return ThemeMode.dark;
-      default:
-        return ThemeMode.system;
-    }
+    await preferences.setString(_storageKey, theme.name);
   }
 }

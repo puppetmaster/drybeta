@@ -82,7 +82,7 @@ class _SearchScreenState extends State<SearchScreen> {
             controller: _text,
             autofocus: !widget.startsAround,
             textInputAction: TextInputAction.search,
-            style: archivo(17, weight: 600, color: c.ink),
+            style: context.type(17, weight: 600, color: c.ink),
             cursorColor: c.ink,
             onChanged: (_) {
               if (_controller.place != null) _controller.clearPlace();
@@ -92,7 +92,7 @@ class _SearchScreenState extends State<SearchScreen> {
             },
             decoration: InputDecoration(
               hintText: 'Site, village ou lieu',
-              hintStyle: archivo(17, color: c.ink),
+              hintStyle: context.type(17, color: c.ink),
               isDense: true,
               contentPadding: const EdgeInsets.symmetric(
                 horizontal: 14,
@@ -119,7 +119,7 @@ class _SearchScreenState extends State<SearchScreen> {
   );
 
   OutlineInputBorder _border(DryColors c) => OutlineInputBorder(
-    borderRadius: BorderRadius.circular(6),
+    borderRadius: context.dry.corner,
     borderSide: BorderSide(color: c.ink, width: 2),
   );
 
@@ -198,7 +198,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 header: true,
                 child: Text(
                   'Autour de ${place.name}',
-                  style: archivo(20, weight: 800),
+                  style: context.type(20, weight: 800),
                 ),
               ),
               if (nearest != null && nearest.distanceKm > _farKm)
@@ -208,7 +208,7 @@ class _SearchScreenState extends State<SearchScreen> {
                     'DryBeta ne connaît que la Bourgogne-Franche-Comté : le '
                     'site le plus proche est à '
                     '${_distance(nearest.distanceKm)}.',
-                    style: archivo(15),
+                    style: context.type(15),
                   ),
                 ),
             ],
@@ -268,7 +268,10 @@ class _LinkRow extends StatelessWidget {
         contentPadding: const EdgeInsets.symmetric(horizontal: 24),
         shape: Border(bottom: BorderSide(color: c.rule)),
         leading: Icon(icon, color: c.onGround),
-        title: Text(text, style: archivo(17, weight: 700, color: c.onGround)),
+        title: Text(
+          text,
+          style: context.type(17, weight: 700, color: c.onGround),
+        ),
         subtitle: detail.isEmpty ? null : Text(detail),
         onTap: onTap,
       ),
@@ -284,6 +287,6 @@ class _Note extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
-    child: Text(text, style: archivo(15, weight: 600)),
+    child: Text(text, style: context.type(15, weight: 600)),
   );
 }

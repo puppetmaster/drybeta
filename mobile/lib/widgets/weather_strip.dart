@@ -46,18 +46,18 @@ class _Cell extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: archivo(14, color: context.dry.soft)),
+        Text(label, style: context.type(14, color: context.dry.soft)),
         FittedBox(
           fit: BoxFit.scaleDown,
           child: Text.rich(
             TextSpan(
               text: value,
-              style: archivo(24, weight: 800, width: 88),
+              style: context.type(24, weight: 800, width: 88),
               children: [
                 if (unit != null)
                   TextSpan(
                     text: '\u00a0$unit',
-                    style: archivo(14, weight: 600),
+                    style: context.type(14, weight: 600),
                   ),
               ],
             ),

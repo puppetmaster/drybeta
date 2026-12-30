@@ -29,7 +29,7 @@ class DaysView extends StatelessWidget {
                 header: true,
                 child: Text(
                   'À partir du ${shortDate(trend.first.date)}, simple tendance',
-                  style: archivo(16, weight: 800),
+                  style: context.type(16, weight: 800),
                 ),
               ),
             ),
@@ -40,7 +40,7 @@ class DaysView extends StatelessWidget {
             child: Text(
               'Note : la meilleure de la journée, 0 si un orage est prévu. Au sec : heures de rocher '
               'sec entre 7 h et 20 h.',
-              style: archivo(14, color: context.dry.soft),
+              style: context.type(14, color: context.dry.soft),
             ),
           ),
         ],
@@ -56,7 +56,7 @@ class DaysView extends StatelessWidget {
           child: Text(
             text,
             textAlign: isEnd ? TextAlign.end : TextAlign.start,
-            style: archivo(14, weight: weight, width: 90),
+            style: context.type(14, weight: weight, width: 90),
           ),
         );
     Widget head(String text, {bool isEnd = true}) => Padding(
@@ -64,7 +64,7 @@ class DaysView extends StatelessWidget {
       child: Text(
         text,
         textAlign: isEnd ? TextAlign.end : TextAlign.start,
-        style: archivo(13, width: 90, color: c.soft),
+        style: context.type(13, width: 90, color: c.soft),
       ),
     );
 
@@ -102,26 +102,32 @@ class DaysView extends StatelessWidget {
               ),
               Row(
                 children: [
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(minWidth: 28),
-                    child: cell(
-                      day.isClosed ? 'Fermé' : fr(day.best),
-                      isEnd: false,
-                      weight: 700,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: ExcludeSemantics(
-                      child: LinearProgressIndicator(
-                        value: day.isClosed ? 0 : day.best / 10,
-                        minHeight: 8,
-                        borderRadius: BorderRadius.circular(4),
-                        backgroundColor: c.rule,
-                        color: day.dryHours > 0 ? c.barSun : c.barWet,
+                  Flexible(
+                    // en gros caractères, le chiffre prend la place de la barre
+                    flex: isLargeText(context) ? 1 : 0,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minWidth: 28),
+                      child: cell(
+                        day.isClosed ? 'Fermé' : fr(day.best),
+                        isEnd: false,
+                        weight: 700,
                       ),
                     ),
                   ),
+                  if (!isLargeText(context)) ...[
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: ExcludeSemantics(
+                        child: LinearProgressIndicator(
+                          value: day.isClosed ? 0 : day.best / 10,
+                          minHeight: 8,
+                          borderRadius: BorderRadius.circular(4),
+                          backgroundColor: c.rule,
+                          color: day.dryHours > 0 ? c.barSun : c.barWet,
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
               cell('${day.tempMin.round()}°/${day.tempMax.round()}°'),

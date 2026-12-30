@@ -55,12 +55,12 @@ class HourSlider extends StatelessWidget {
                   ),
                   decoration: BoxDecoration(
                     color: c.onGround,
-                    borderRadius: BorderRadius.circular(6),
+                    borderRadius: context.dry.corner,
                   ),
                   child: Text(
                     label,
                     textAlign: TextAlign.center,
-                    style: archivo(15, weight: 800, color: c.ground),
+                    style: context.type(15, weight: 800, color: c.ground),
                   ),
                 ),
               ),
@@ -102,7 +102,7 @@ class HourSlider extends StatelessWidget {
                       child: Text(
                         text,
                         softWrap: false,
-                        style: archivo(14, color: c.onGround),
+                        style: context.type(14, color: c.onGround),
                       ),
                     ),
                 ],

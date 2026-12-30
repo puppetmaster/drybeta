@@ -192,8 +192,20 @@ class _Key extends StatelessWidget {
     children: [
       Container(width: 14, height: 3, color: color),
       const SizedBox(width: 6),
-      Text('$name ', style: archivo(14)),
-      Text('${fr(value)}°', style: archivo(14, weight: 700)),
+      Flexible(
+        child: Text.rich(
+          TextSpan(
+            text: '$name ',
+            style: context.type(14),
+            children: [
+              TextSpan(
+                text: '${fr(value)}°',
+                style: context.type(14, weight: 700),
+              ),
+            ],
+          ),
+        ),
+      ),
     ],
   );
 }
