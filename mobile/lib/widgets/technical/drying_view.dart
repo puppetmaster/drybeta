@@ -101,7 +101,7 @@ class _DryingViewState extends State<DryingView> {
             constraints: const BoxConstraints(minHeight: 48),
             child: Text(
               _title(selected),
-              style: archivo(20, weight: 800, width: 88, height: 1.2),
+              style: context.type(20, weight: 800, width: 88, height: 1.2),
             ),
           ),
         ),

@@ -8,9 +8,11 @@ import 'package:meteogrimpe_app/theme/dry_theme.dart';
 
 void main() {
   LicenseRegistry.addLicense(() async* {
-    yield LicenseEntryWithLineBreaks(const [
-      'Archivo',
-    ], await rootBundle.loadString('assets/fonts/Archivo-OFL.txt'));
+    for (final font in const ['Archivo', 'Besley']) {
+      yield LicenseEntryWithLineBreaks([
+        font,
+      ], await rootBundle.loadString('assets/fonts/$font-OFL.txt'));
+    }
   });
   runApp(const DryBetaApp());
 }
@@ -48,9 +50,15 @@ class _DryBetaAppState extends State<DryBetaApp> {
     builder: (context, _) => MaterialApp(
       title: 'DryBeta',
       debugShowCheckedModeBanner: false,
-      theme: dryTheme(Brightness.light),
-      darkTheme: dryTheme(Brightness.dark),
-      themeMode: _themeService.themeMode,
+      theme: dryTheme(
+        _themeService.theme == AppTheme.topo ? DryColors.topo : DryColors.day,
+      ),
+      darkTheme: dryTheme(DryColors.night),
+      themeMode: switch (_themeService.theme) {
+        AppTheme.system => ThemeMode.system,
+        AppTheme.dark => ThemeMode.dark,
+        AppTheme.light || AppTheme.topo => ThemeMode.light,
+      },
       home: HomeScreen(controller: _controller, themeService: _themeService),
     ),
   );

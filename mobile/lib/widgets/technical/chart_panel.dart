@@ -106,8 +106,8 @@ class ChartHeader extends StatelessWidget {
     alignment: WrapAlignment.spaceBetween,
     spacing: 12,
     children: [
-      Text(title, style: archivo(14, weight: 700)),
-      Text(value, style: archivo(14, weight: 700)),
+      Text(title, style: context.type(14, weight: 700)),
+      Text(value, style: context.type(14, weight: 700)),
     ],
   );
 }
@@ -250,7 +250,7 @@ class _ChartPainter extends CustomPainter {
   TextPainter _text(String text, Color color) => TextPainter(
     text: TextSpan(
       text: text,
-      style: archivo(12, color: color),
+      style: colors.textStyle(12, color: color),
     ),
     textDirection: TextDirection.ltr,
     textScaler: textScaler,
@@ -305,7 +305,7 @@ class MetricGrid extends StatelessWidget {
                                 children: [
                                   Text(
                                     metrics[i].$1,
-                                    style: archivo(
+                                    style: context.type(
                                       13,
                                       width: 80,
                                       color: c.soft,
@@ -313,7 +313,11 @@ class MetricGrid extends StatelessWidget {
                                   ),
                                   Text(
                                     metrics[i].$2,
-                                    style: archivo(17, weight: 700, width: 95),
+                                    style: context.type(
+                                      17,
+                                      weight: 700,
+                                      width: 95,
+                                    ),
                                   ),
                                 ],
                               ),

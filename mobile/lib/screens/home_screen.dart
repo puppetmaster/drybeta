@@ -171,7 +171,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (error != null) ...[
         Padding(
           padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-          child: Text(error, style: archivo(15, weight: 600)),
+          child: Text(error, style: context.type(15, weight: 600)),
         ),
         _Action('Réessayer', _controller.refresh),
       ],
@@ -180,7 +180,10 @@ class _HomeScreenState extends State<HomeScreen> {
           padding: const EdgeInsets.fromLTRB(24, 16, 24, 2),
           child: Semantics(
             header: true,
-            child: Text('Tes autres sites', style: archivo(18, weight: 800)),
+            child: Text(
+              'Tes autres sites',
+              style: context.type(18, weight: 800),
+            ),
           ),
         ),
       for (final site in others)
@@ -194,7 +197,7 @@ class _HomeScreenState extends State<HomeScreen> {
         padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
         child: Text(
           _controller.lastSyncLabel(),
-          style: archivo(14, color: context.dry.soft),
+          style: context.type(14, color: context.dry.soft),
         ),
       ),
     ];
@@ -333,7 +336,7 @@ class _Hero extends StatelessWidget {
                             child: Text(
                               title,
                               style: ink(
-                                archivo(
+                                context.type(
                                   31,
                                   weight: 800,
                                   width: 80,
@@ -347,7 +350,9 @@ class _Hero extends StatelessWidget {
                               padding: const EdgeInsets.only(top: 6),
                               child: Text(
                                 subtitle!,
-                                style: ink(archivo(21, weight: 700, width: 88)),
+                                style: ink(
+                                  context.type(21, weight: 700, width: 88),
+                                ),
                               ),
                             ),
                           if (start case final start?)
@@ -361,7 +366,11 @@ class _Hero extends StatelessWidget {
                                   runSpacing: 10,
                                   children: [
                                     if (score != null)
-                                      _Figure(fr(score!), 'note sur 10'),
+                                      _Figure(
+                                        fr(score!),
+                                        'note sur 10',
+                                        color: context.dry.figure,
+                                      ),
                                     _Figure(
                                       '${start.weather.temperature.round()}°',
                                       'température à ${hourText(start.hour)}',
@@ -393,7 +402,9 @@ class _Hero extends StatelessWidget {
                                   for (final line in lines)
                                     Text(
                                       line,
-                                      style: ink(archivo(15, height: 1.35)),
+                                      style: ink(
+                                        context.type(15, height: 1.35),
+                                      ),
                                     ),
                                 ],
                               ),
@@ -415,15 +426,18 @@ class _Hero extends StatelessWidget {
 
 /// Un grand chiffre et ce qu'il mesure.
 class _Figure extends StatelessWidget {
-  const _Figure(this.value, this.label, {this.isAtRight = false});
+  const _Figure(this.value, this.label, {this.color, this.isAtRight = false});
 
   final String value;
   final String label;
+
+  /// Couleur du chiffre ; celle du texte par défaut.
+  final Color? color;
   final bool isAtRight;
 
   @override
   Widget build(BuildContext context) {
-    final color = context.dry.ink;
+    final c = context.dry;
     return Column(
       crossAxisAlignment: isAtRight
           ? CrossAxisAlignment.end
@@ -431,16 +445,16 @@ class _Figure extends StatelessWidget {
       children: [
         Text(
           value,
-          style: archivo(
+          style: context.type(
             60,
             weight: 800,
             width: 75,
             height: 1,
             spacing: -1.8,
-            color: color,
+            color: color ?? c.ink,
           ),
         ),
-        Text(label, style: archivo(15, weight: 600, color: color)),
+        Text(label, style: context.type(15, weight: 600, color: c.ink)),
       ],
     );
   }
@@ -495,7 +509,7 @@ class _BottomBar extends StatelessWidget {
                     style: OutlinedButton.styleFrom(
                       alignment: Alignment.centerLeft,
                       padding: const EdgeInsets.symmetric(horizontal: 14),
-                      textStyle: archivo(16),
+                      textStyle: context.type(16),
                     ),
                     child: const Text('Chercher un site'),
                   ),

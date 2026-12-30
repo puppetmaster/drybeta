@@ -70,12 +70,17 @@ class CalculationView extends StatelessWidget {
                     Expanded(
                       child: Text(
                         'Note à ${hourText(hour)}',
-                        style: archivo(20, weight: 800, width: 88),
+                        style: context.type(20, weight: 800, width: 88),
                       ),
                     ),
                     Text(
                       fr(s.ccs),
-                      style: archivo(44, weight: 800, width: 75, height: 1.1),
+                      style: context.type(
+                        44,
+                        weight: 800,
+                        width: 75,
+                        height: 1.1,
+                      ),
                     ),
                   ],
                 ),
@@ -83,7 +88,7 @@ class CalculationView extends StatelessWidget {
               Text(
                 'Profil ${s.profile.label.toLowerCase()}, '
                 'poids de saison : ${s.season.label.toLowerCase()}',
-                style: archivo(14, color: c.soft),
+                style: context.type(14, color: c.soft),
               ),
               const SizedBox(height: 10),
               Semantics(
@@ -106,7 +111,7 @@ class CalculationView extends StatelessWidget {
                 child: Text(
                   'Trait : plafond ${_short(ceiling)}',
                   textAlign: TextAlign.end,
-                  style: archivo(13, color: c.soft),
+                  style: context.type(13, color: c.soft),
                 ),
               ),
               for (final (i, (name, value, weight, why)) in criteria.indexed)
@@ -126,7 +131,7 @@ class CalculationView extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(24, 20, 24, 6),
           child: Text(
             'Note au fil de la journée',
-            style: archivo(14, weight: 700),
+            style: context.type(14, weight: 700),
           ),
         ),
         ExcludeSemantics(
@@ -242,18 +247,21 @@ class _Line extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    style: archivo(15, weight: color == null ? 500 : 700),
+                    style: context.type(15, weight: color == null ? 500 : 700),
                   ),
                   if (detail != null)
-                    Text(detail!, style: archivo(13, width: 95, color: c.soft)),
+                    Text(
+                      detail!,
+                      style: context.type(13, width: 95, color: c.soft),
+                    ),
                   if (formula != null && isLarge)
-                    Text(formula!, style: archivo(15, width: 90)),
+                    Text(formula!, style: context.type(15, width: 90)),
                 ],
               ),
             ),
             if (formula != null && !isLarge) ...[
               const SizedBox(width: 8),
-              Text(formula!, style: archivo(15, width: 90)),
+              Text(formula!, style: context.type(15, width: 90)),
             ],
             const SizedBox(width: 12),
             ConstrainedBox(
@@ -261,7 +269,7 @@ class _Line extends StatelessWidget {
               child: Text(
                 value,
                 textAlign: TextAlign.end,
-                style: archivo(16, weight: 700),
+                style: context.type(16, weight: 700),
               ),
             ),
           ],

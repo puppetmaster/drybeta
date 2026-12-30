@@ -22,6 +22,7 @@ class DryColors extends ThemeExtension<DryColors> {
     required this.lineWater,
     required this.barSun,
     required this.criteria,
+    this.isTopo = false,
   });
 
   static const DryColors day = DryColors(
@@ -78,6 +79,71 @@ class DryColors extends ThemeExtension<DryColors> {
     ],
   );
 
+  /// Un topo imprimé vers 1955 : deux encres, noire et rouge, sur papier jauni.
+  static const DryColors topo = DryColors(
+    sky: Color(0xFFF0E6CE),
+    ink: Color(0xFF201C18),
+    ground: Color(0xFFF0E6CE),
+    onGround: Color(0xFF201C18),
+    soft: Color(0xFF5E5344),
+    rule: Color(0xFFB9AB8C),
+    rockLight: Color(0xFFF0E6CE),
+    rockMid: Color(0xFFF0E6CE),
+    rockDark: Color(0xFFF0E6CE),
+    wet: Color(0xFF201C18),
+    wetDeep: Color(0xFF201C18),
+    disc: Color(0xFFB52D1A),
+    hill: Color(0xFFB9AB8C),
+    barWet: Color(0xFF201C18),
+    barIdeal: Color(0xFFB52D1A),
+    lineRock: Color(0xFFB52D1A),
+    lineWater: Color(0xFF2C5876),
+    barSun: Color(0xFFB07A1E),
+    criteria: [
+      Color(0xFF2C5876),
+      Color(0xFFB52D1A),
+      Color(0xFF5F6B2D),
+      Color(0xFF201C18),
+    ],
+    isTopo: true,
+  );
+
+  /// Style d'imprimé : police, angles droits, hachures et dessin à la plume.
+  final bool isTopo;
+
+  /// Couleur de la note en grand.
+  Color get figure => isTopo ? barIdeal : ink;
+
+  BorderRadius get corner =>
+      isTopo ? BorderRadius.zero : const BorderRadius.all(Radius.circular(6));
+
+  /// Texte dans la police du thème. Les deux polices sont variables : la
+  /// graisse ([weight], 100 à 900) et la largeur ([width], 62 à 125, Archivo
+  /// seulement) passent par leurs axes, pas par `fontWeight`, qui épaissirait
+  /// le trait une seconde fois.
+  TextStyle textStyle(
+    double size, {
+    double weight = 500,
+    double width = 100,
+    double? height,
+    double? spacing,
+    Color? color,
+  }) => TextStyle(
+    fontFamily: isTopo ? 'Besley' : 'Archivo',
+    // Besley est plus large et n'a pas de version étroite
+    fontSize: isTopo ? size * (width < 85 ? 0.84 : 0.94) : size,
+    fontWeight: FontWeight.w400,
+    fontVariations: [
+      FontVariation('wght', isTopo ? weight.clamp(400, 900) : weight),
+      if (!isTopo) FontVariation('wdth', width),
+    ],
+    // le zéro à chasse fixe de Besley reste maigre à toutes les graisses
+    fontFeatures: isTopo ? null : const [FontFeature.tabularFigures()],
+    height: height,
+    letterSpacing: spacing,
+    color: color,
+  );
+
   /// Fond et texte du haut d'écran.
   final Color sky;
   final Color ink;
@@ -117,6 +183,23 @@ class DryColors extends ThemeExtension<DryColors> {
 
 extension DryColorsContext on BuildContext {
   DryColors get dry => Theme.of(this).extension<DryColors>()!;
+
+  /// Voir [DryColors.textStyle].
+  TextStyle type(
+    double size, {
+    double weight = 500,
+    double width = 100,
+    double? height,
+    double? spacing,
+    Color? color,
+  }) => dry.textStyle(
+    size,
+    weight: weight,
+    width: width,
+    height: height,
+    spacing: spacing,
+    color: color,
+  );
 }
 
 /// Vrai si le téléphone agrandit assez le texte pour qu'une ligne à plusieurs
@@ -124,45 +207,24 @@ extension DryColorsContext on BuildContext {
 bool isLargeText(BuildContext context) =>
     MediaQuery.textScalerOf(context).scale(1) > 1.25;
 
-/// Texte en Archivo. La police est variable : graisse ([weight], 100 à 900) et
-/// largeur ([width], 62 à 125) passent par ses axes, pas par `fontWeight`, qui
-/// épaissirait le trait une seconde fois.
-TextStyle archivo(
-  double size, {
-  double weight = 500,
-  double width = 100,
-  double? height,
-  double? spacing,
-  Color? color,
-}) => TextStyle(
-  fontFamily: 'Archivo',
-  fontSize: size,
-  fontWeight: FontWeight.w400,
-  fontVariations: [FontVariation('wght', weight), FontVariation('wdth', width)],
-  fontFeatures: const [FontFeature.tabularFigures()],
-  height: height,
-  letterSpacing: spacing,
-  color: color,
-);
-
-ThemeData dryTheme(Brightness brightness) {
-  final isDark = brightness == Brightness.dark;
-  final c = isDark ? DryColors.night : DryColors.day;
+ThemeData dryTheme(DryColors c) {
+  final isDark = c == DryColors.night;
+  final brightness = isDark ? Brightness.dark : Brightness.light;
   final accent = isDark ? c.disc : c.onGround;
   final onAccent = isDark ? c.sky : c.ground;
-  final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(6));
+  final shape = RoundedRectangleBorder(borderRadius: c.corner);
 
   return ThemeData(
     brightness: brightness,
     scaffoldBackgroundColor: c.ground,
-    fontFamily: 'Archivo',
+    fontFamily: c.isTopo ? 'Besley' : 'Archivo',
     colorScheme: ColorScheme(
       brightness: brightness,
       primary: accent,
       onPrimary: onAccent,
       secondary: accent,
       onSecondary: onAccent,
-      error: c.barWet,
+      error: c.isTopo ? c.barIdeal : c.barWet,
       onError: c.ground,
       surface: c.ground,
       onSurface: c.onGround,
@@ -171,18 +233,18 @@ ThemeData dryTheme(Brightness brightness) {
     ),
     dividerColor: c.rule,
     textTheme: TextTheme(
-      bodyLarge: archivo(16, color: c.onGround),
-      bodyMedium: archivo(15, color: c.onGround),
-      bodySmall: archivo(14, color: c.soft),
-      titleMedium: archivo(18, weight: 800, color: c.onGround),
-      titleLarge: archivo(20, weight: 800, color: c.onGround),
-      labelLarge: archivo(16, weight: 700, color: c.onGround),
+      bodyLarge: c.textStyle(16, color: c.onGround),
+      bodyMedium: c.textStyle(15, color: c.onGround),
+      bodySmall: c.textStyle(14, color: c.soft),
+      titleMedium: c.textStyle(18, weight: 800, color: c.onGround),
+      titleLarge: c.textStyle(20, weight: 800, color: c.onGround),
+      labelLarge: c.textStyle(16, weight: 700, color: c.onGround),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         minimumSize: const Size(48, 48),
         shape: shape,
-        textStyle: archivo(16, weight: 700),
+        textStyle: c.textStyle(16, weight: 700),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
@@ -191,9 +253,12 @@ ThemeData dryTheme(Brightness brightness) {
         foregroundColor: c.onGround,
         side: BorderSide(color: c.onGround, width: 2),
         shape: shape,
-        textStyle: archivo(16, weight: 700),
+        textStyle: c.textStyle(16, weight: 700),
       ),
     ),
+    bottomSheetTheme: c.isTopo
+        ? const BottomSheetThemeData(shape: RoundedRectangleBorder())
+        : null,
     extensions: [c],
   );
 }

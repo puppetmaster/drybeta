@@ -17,6 +17,7 @@ Une version se publie en datant sa section : voir [docs/PUBLICATION.md](docs/PUB
 - Les créneaux conseillés vont du lever au coucher du soleil. La nuit tombée, l'appli montre demain.
 - Sans réseau, la météo déjà chargée reste affichée, avec son âge. L'accueil s'ouvre sans attendre tous les favoris.
 - Position de 22 sites corrigée : ils recevaient la météo d'un autre endroit, jusqu'à 80 km. Surgy passe en calcaire.
+- Nouveau thème « Topo 1955 » dans les réglages : deux encres sur papier, falaise dessinée à la plume.
 - Crédits des données météo et licences dans les réglages.
 - Réglages : choix du profil (Débutant, Intermédiaire, Confirmé, Bloc, Grande voie).
 - « Autour de moi » passe par la localisation intégrée à Android, sans les services Google.

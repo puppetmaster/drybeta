@@ -36,12 +36,13 @@ class SettingsSheet extends StatelessWidget {
                 ),
               const SizedBox(height: 16),
               _title(context, 'Thème'),
-              for (final mode in ThemeMode.values)
+              for (final theme in AppTheme.values)
                 _choice(
                   context,
-                  label: themeService.labelFor(mode),
-                  selected: mode == themeService.themeMode,
-                  onTap: () => themeService.setThemeMode(mode),
+                  label: theme.label,
+                  description: theme.description,
+                  selected: theme == themeService.theme,
+                  onTap: () => themeService.setTheme(theme),
                 ),
               const SizedBox(height: 16),
               _title(context, 'À propos'),

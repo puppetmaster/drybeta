@@ -38,7 +38,11 @@ flutter:
   assets:
     - assets/sites_bfc.json
     - assets/fonts/Archivo-OFL.txt
+    - assets/fonts/Besley-OFL.txt
   fonts:
     - family: Archivo
       fonts:
         - asset: assets/fonts/Archivo.ttf
+    - family: Besley
+      fonts:
+        - asset: assets/fonts/Besley.ttf
