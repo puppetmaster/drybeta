@@ -96,11 +96,7 @@ bool _sameDay(DateTime a, DateTime b) =>
 class _Evaluator {
   _Evaluator(this.weather, this.site, this.profile, SolarCalculator solar)
     : geometry = GeometryScore(site, solar: solar) {
-    drying = HydricMemory.timeline(
-      weather.hourly,
-      rockType: site.rockType,
-      dryingEfficiency: geometry.dryingEfficiency,
-    );
+    drying = HydricMemory.timeline(weather.hourly, geometry);
   }
 
   static const double _rainThresholdMm = 0.1;
@@ -127,13 +123,7 @@ class _Evaluator {
 
     final rockTemperature = rockSurfaceTemperature(
       laggedAirTemperature: _lagged(hour, index, (h) => h.temperature),
-      laggedWallRadiation: _lagged(
-        hour,
-        index,
-        (h) =>
-            h.directRadiation *
-            geometry.sunExposure(h.time.add(const Duration(minutes: 30))),
-      ),
+      laggedWallRadiation: _lagged(hour, index, geometry.wallRadiation),
       humidity: hour.humidity,
       windSpeed: hour.windSpeed,
       precipitation: hour.precipitation,
@@ -155,7 +145,9 @@ class _Evaluator {
         sunHours: sunHours,
         tempAir: hour.temperature,
         uvIndex: hour.uvIndex,
-        sunlitShare: geometry.sunlitShare(hour.time),
+        sunlitShare: geometry.sunlitShare(
+          hour.time.add(const Duration(minutes: 30)),
+        ),
         season: season,
       ),
     );
@@ -168,11 +160,11 @@ class _Evaluator {
     final rdi = computeRDI(state, isRaining: isRaining);
     final fi = computeFI(
       rockTemperature: rockTemperature,
+      airTemperature: hour.temperature,
       humidity: hour.humidity,
       hasCondensation: hasCondensation,
       isRaining: isRaining,
       rockType: site.rockType,
-      season: season,
     );
     final ci = comfort.total;
     final si = stability.total;
@@ -193,12 +185,19 @@ class _Evaluator {
     double? wetCap;
     if (isWet) {
       final hours = state.hoursToDry;
-      final isLong = isRaining || hours == null || hours > _longDryingHours;
+      final isLong =
+          isRaining ||
+          state.isFrozen ||
+          hours == null ||
+          hours > _longDryingHours;
       wetCap = isLong ? _soakedCap : _wetCap;
     }
 
+    final stormLimit = index < 0 ? null : stormCap(weather.hourly, index);
+
     var ccs = math.min(average, ceiling) - rainPenalty;
     if (wetCap != null) ccs = math.min(ccs, wetCap);
+    if (stormLimit != null) ccs = math.min(ccs, stormLimit);
     if (thunderstormAlert) ccs = 0;
     ccs = clampScore(ccs);
 
@@ -221,11 +220,11 @@ class _Evaluator {
       limitingFactor: limitingFactor,
       advice: adviceFor(
         profile: profile,
-        season: season,
         date: date,
         drying: state,
         stormAt: stability.stormAt,
         thunderstormAlert: thunderstormAlert,
+        isAfterStorm: stormLimit != null && stormLimit < 4,
         isRaining: isRaining,
         hasCondensation: hasCondensation,
         limitingFactor: limitingFactor,
@@ -251,6 +250,7 @@ class _Evaluator {
         ceilingCriterion: ceilingCriterion,
         rainPenalty: rainPenalty,
         wetCap: wetCap,
+        stormCap: stormLimit,
         dayFactor: dayFactor,
       ),
     );

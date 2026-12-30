@@ -1,6 +1,6 @@
 import 'package:meteogrimpe_app/models/climber_profile.dart';
+import 'package:meteogrimpe_app/services/scoring/fi_calculator.dart';
 import 'package:meteogrimpe_app/services/scoring/hydric_memory.dart';
-import 'package:meteogrimpe_app/services/scoring/season_service.dart';
 
 const Map<String, String> criterionLabels = <String, String>{
   'RDI': 'sécheresse',
@@ -23,11 +23,11 @@ String hourLabel(DateTime time, DateTime from) {
 /// Conseil court : le danger d'abord, puis ce qui limite la note.
 String adviceFor({
   required ClimberProfile profile,
-  required SeasonAdjustment season,
   required DateTime date,
   required DryingState drying,
   required DateTime? stormAt,
   required bool thunderstormAlert,
+  required bool isAfterStorm,
   required bool isRaining,
   required bool hasCondensation,
   required String limitingFactor,
@@ -42,6 +42,12 @@ String adviceFor({
         ? 'Orage possible vers $hour : pas de grande voie sans retraite rapide.'
         : 'Orage possible vers $hour : sois redescendu bien avant.';
   }
+  if (isAfterStorm) {
+    return 'Un orage a pu passer : attends un ciel dégagé et un rocher sec.';
+  }
+  if (drying.isFrozen) {
+    return 'Rocher gelé : glace possible, et des pierres tombent au dégel.';
+  }
   if (isRaining || drying.isWet) {
     if (rockType == 'sandstone') {
       return 'Le grès casse quand il est mouillé : laisse-le sécher.';
@@ -50,13 +56,16 @@ String adviceFor({
         ? 'Surface sèche, mais des suintements sont probables.'
         : 'Attends que le rocher sèche.';
   }
+  if (drying.snowMm >= HydricMemory.snowToTellMm) {
+    return 'Neige en haut de paroi : elle peut goutter ou tomber.';
+  }
   if (hasCondensation) {
     return 'Prises humides : attends que le rocher se réchauffe.';
   }
   return switch (limitingFactor) {
-    'FI' when rockTemperature > season.optimalFrictionTemp + 8 =>
+    'FI' when rockTemperature > warmRock + 8 =>
       'Rocher chaud : cherche l’ombre, tôt le matin ou le soir.',
-    'FI' when rockTemperature < season.optimalFrictionTemp - 8 =>
+    'FI' when rockTemperature < coldRock =>
       'Rocher froid : vise les heures de soleil.',
     'FI' => 'Air humide : l’adhérence sera moyenne.',
     'CI' when temperature > 24 =>

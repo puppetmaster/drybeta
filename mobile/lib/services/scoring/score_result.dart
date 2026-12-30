@@ -70,6 +70,7 @@ class ScoreCalculation {
     required this.ceilingCriterion,
     required this.rainPenalty,
     required this.wetCap,
+    required this.stormCap,
     required this.dayFactor,
   });
 
@@ -85,6 +86,9 @@ class ScoreCalculation {
 
   /// Plafond d'un rocher mouillé ; null s'il est sec.
   final double? wetCap;
+
+  /// Plafond autour d'un orage possible ; null si rien ne menace.
+  final double? stormCap;
 
   /// 1 de jour, 0,5 à 6 h et 21 h, 0 la nuit.
   final double dayFactor;

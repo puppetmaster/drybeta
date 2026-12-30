@@ -4,7 +4,14 @@ Une version se publie en datant sa section : voir [docs/PUBLICATION.md](docs/PUB
 
 ## À venir
 
-- Note de grimpe refaite : profil du grimpeur, saison, toutes les orientations du site, eau gardée par le rocher sur 7 jours.
+- Note de grimpe refaite : profil du grimpeur, saison, toutes les orientations du site, eau gardée par le rocher sur 21 jours.
+- Orages : aucun créneau conseillé dans les 3 h avant un orage possible ni les 6 h après. Le matin reste proposé s'il laisse assez de marge.
+- Soleil calculé sur la paroi et non sur le sol : une face sud chauffe plus l'hiver, moins l'été.
+- Séchage limité par l'énergie disponible, suintement selon la roche, neige et gel pris en compte.
+- Adhérence revue : le froid sec est mieux noté, et la note ne saute plus au changement de saison.
+- « Décrire la falaise » : dalle, verticale ou dévers, abritée ou exposée au vent. Gardé sur le téléphone.
+- « C'était comment ? » : ton ressenti est gardé à côté de la note, pour régler le calcul. À copier depuis les réglages.
+- Les jours au-delà du troisième sont marqués « à confirmer ».
 - Nouvelle interface, claire et sombre. L'accueil répond à « où grimper, et quand ? » pour aujourd'hui et les 4 jours suivants : le meilleur favori, puis les autres.
 - Fiche d'un site : paroi bleue quand elle est mouillée, meilleur moment de la journée, et un curseur d'heure qui recalcule la note, le conseil et les quatre critères.
 - Température, vent, humidité et pluie sur la fiche, à l'heure choisie ; résumé du jour sous chaque site. La température du meilleur site s'affiche en grand sur l'accueil.

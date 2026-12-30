@@ -162,7 +162,7 @@ class _HomeScreenState extends State<HomeScreen> {
             : 'Au mieux : ${top.nom}',
         score: topDay == null || topDay.isClosed ? null : topDay.best,
         start: topDay?.at(topDay.startHour),
-        lines: topDay == null ? const [] : _reasons(topDay),
+        lines: topDay == null ? const [] : _reasons(topDay, day),
         state: topDay == null
             ? RockState.dry
             : RockState.of(top, topDay.at(topDay.startHour)),
@@ -226,20 +226,27 @@ class _HomeScreenState extends State<HomeScreen> {
     return best >= 4 ? 'moyen' : 'non';
   }
 
-  List<String> _reasons(DayForecast day) {
+  List<String> _reasons(DayForecast day, int ahead) {
+    final doubt = ahead > DayForecast.reliableDays
+        ? 'Dans $ahead jours : à confirmer'
+        : null;
     if (!day.isGood) {
       return [
+        ?doubt,
         for (final part in day.sentence.split(', ')) capitalize(part),
         capitalize(day.weatherSummary),
       ];
     }
     final start = day.at(day.startHour);
-    final storm = day.stormRisk;
+    final storm = day.storm ?? day.stormRisk;
     final rain = day.rain;
     return [
+      ?doubt,
       'Rocher sec, à ${start.score.rockTemperature.round()}°',
       'Vent ${start.weather.windSpeed.round()}\u00a0km/h',
-      if (storm != null) 'Orage possible vers ${hourText(storm.hour)}',
+      if (storm != null)
+        '${storm.weather.isThunderstorm ? 'Orage' : 'Orage possible'} '
+            'vers ${hourText(storm.hour)}',
       if (rain != null)
         'Pluie vers ${hourText(rain.hour)}'
       else
@@ -267,6 +274,7 @@ class _HomeScreenState extends State<HomeScreen> {
     builder: (_) => SettingsSheet(
       profileService: _controller.profileService,
       themeService: widget.themeService,
+      feedback: _controller.feedback,
     ),
   );
 }

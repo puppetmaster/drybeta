@@ -5,12 +5,12 @@ import 'package:meteogrimpe_app/services/scoring/geometry_score.dart';
 import 'package:meteogrimpe_app/services/scoring/hydric_memory.dart';
 import 'package:meteogrimpe_app/services/site_forecast.dart';
 import 'package:meteogrimpe_app/theme/dry_theme.dart';
-import 'package:meteogrimpe_app/utils/app_utils.dart';
 import 'package:meteogrimpe_app/utils/format.dart';
 import 'package:meteogrimpe_app/widgets/hour_slider.dart';
 import 'package:meteogrimpe_app/widgets/technical/chart_panel.dart';
 
-/// L'eau du rocher, des 7 jours passés aux 5 prochains.
+/// L'eau du rocher, des 7 jours passés aux 5 prochains. Le calcul, lui, part de
+/// plus loin.
 class DryingView extends StatefulWidget {
   const DryingView({required this.forecast, required this.start, super.key});
 
@@ -24,6 +24,7 @@ class DryingView extends StatefulWidget {
 }
 
 class _DryingViewState extends State<DryingView> {
+  static const int _daysBefore = 7;
   static const int _daysAhead = 5;
   static const int _barHours = 6;
 
@@ -35,9 +36,10 @@ class _DryingViewState extends State<DryingView> {
     final forecast = widget.forecast;
     final now = forecast.now;
     final end = DateTime(now.year, now.month, now.day + _daysAhead);
+    final begin = DateTime(now.year, now.month, now.day - _daysBefore);
     final hours = [
       for (final h in forecast.hours)
-        if (h.time.isBefore(end)) h,
+        if (!h.time.isBefore(begin) && h.time.isBefore(end)) h,
     ];
     if (hours.length < 2) return const SizedBox.shrink();
 
@@ -56,14 +58,14 @@ class _DryingViewState extends State<DryingView> {
     final rainMax = niceMax(rain.reduce(math.max));
     final surface = [for (final h in hours) h.score.drying.waterMm];
     final massif = [for (final h in hours) h.score.drying.saturationMm];
-    final massifMax = math.max(25, massif.reduce(math.max)) * 1.05;
+    final massifMax = math.max(35, massif.reduce(math.max)) * 1.05;
     final last72 = hours
         .sublist(math.max(0, cursor - 71), cursor + 1)
         .fold<double>(0, (sum, h) => sum + h.weather.precipitation);
 
     final site = forecast.site;
-    final efficiency = GeometryScore(site).dryingEfficiency;
-    final retention = rockWaterRetention[site.rockType] ?? 1.0;
+    final geometry = GeometryScore(site);
+    final rock = RockWater.of(site.rockType);
 
     ChartPanel panel({
       required String title,
@@ -117,9 +119,12 @@ class _DryingViewState extends State<DryingView> {
           title: 'Eau à la surface',
           value: '${fr(surface[cursor], 2)} mm',
           height: 122,
-          max: HydricMemory.maxSurfaceMm,
+          max: rock.surfaceMm,
           lines: [ChartLine(surface, c.lineWater, isFilled: true)],
-          grid: {10.0: '10 mm', 20.0: '20 mm'},
+          grid: {
+            rock.surfaceMm / 2: '${fr(rock.surfaceMm / 2)} mm',
+            rock.surfaceMm: '${fr(rock.surfaceMm)} mm',
+          },
         ),
         panel(
           title: 'Eau dans le massif',
@@ -128,8 +133,8 @@ class _DryingViewState extends State<DryingView> {
           max: massifMax,
           lines: [ChartLine(massif, c.lineRock, isFilled: true)],
           threshold: (
-            HydricMemory.seepageMm,
-            'Suinte au-delà de ${HydricMemory.seepageMm.round()} mm',
+            rock.seepageMm,
+            'Suinte au-delà de ${rock.seepageMm.round()} mm',
           ),
         ),
         const SizedBox(height: 4),
@@ -152,16 +157,19 @@ class _DryingViewState extends State<DryingView> {
           metrics: [
             (
               'Séchage possible',
-              '${fr(HydricMemory.hourlyDrying(selected.weather, rockType: site.rockType, dryingEfficiency: efficiency), 2)} mm/h',
+              '${fr(HydricMemory.hourlyDrying(selected.weather, geometry), 2)} mm/h',
             ),
             ('Pluie sur 72 h', '${fr(last72)} mm'),
             (
               'Perte du massif',
-              '−${((1 - HydricMemory.dailyRetention) * 100).round()} %/jour',
+              '−${((1 - rock.dailyRetention) * 100).round()} %/jour',
             ),
-            ('Face et pente', '× ${fr(efficiency, 2)}'),
-            (capitalize(rockTypeLabel(site.rockType)), '÷ ${fr(retention, 2)}'),
-            ('Surface max', '${HydricMemory.maxSurfaceMm.round()} mm'),
+            (
+              'Soleil sur la paroi',
+              '${geometry.wallRadiation(selected.weather).round()} W/m²',
+            ),
+            ('Pluie reçue', '${(geometry.rainCatch * 100).round()} %'),
+            ('Neige en haut', '${fr(selected.score.drying.snowMm)} mm'),
           ],
         ),
       ],
@@ -171,11 +179,13 @@ class _DryingViewState extends State<DryingView> {
   String _title(HourForecast h) {
     final drying = h.score.drying;
     final isDryOutside = drying.waterMm <= HydricMemory.dryMm;
-    if (isDryOutside && drying.saturationMm <= HydricMemory.seepageMm) {
+    if (isDryOutside && !drying.isOozing) {
       return 'Rocher sec : ni eau en surface, ni suintement';
     }
 
-    final where = isDryOutside
+    final where = drying.isFrozen
+        ? 'Rocher gelé'
+        : isDryOutside
         ? 'Surface sèche, mais le massif suinte'
         : 'Mouillé en surface';
     final dryAt = drying.dryAt;

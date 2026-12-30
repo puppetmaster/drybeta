@@ -4,9 +4,11 @@ import 'package:flutter/widgets.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:meteogrimpe_app/models/site.dart';
 import 'package:meteogrimpe_app/services/favorites_service.dart';
+import 'package:meteogrimpe_app/services/feedback_service.dart';
 import 'package:meteogrimpe_app/services/location_service.dart';
 import 'package:meteogrimpe_app/services/place_search_service.dart';
 import 'package:meteogrimpe_app/services/profile_service.dart';
+import 'package:meteogrimpe_app/services/site_details_service.dart';
 import 'package:meteogrimpe_app/services/site_forecast.dart';
 import 'package:meteogrimpe_app/services/weather.dart';
 import 'package:meteogrimpe_app/utils/site_time.dart';
@@ -40,6 +42,10 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Le profil choisi ; en changer recalcule les notes sans recharger la météo.
   final ProfileService profileService;
+
+  /// Les falaises décrites par le grimpeur, et ses avis sur les notes.
+  final SiteDetailsService _details = SiteDetailsService();
+  final FeedbackService feedback = FeedbackService();
 
   static const Duration _weatherCacheTtl = Duration(minutes: 30);
   static const Duration _pauseBetweenRequests = Duration(milliseconds: 300);
@@ -122,6 +128,7 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
     final cached = _forecastBySite[site.nom];
     if (cached != null &&
         identical(cached.weather, weather) &&
+        identical(cached.site, site) &&
         cached.profile == profileService.profile &&
         cached.now == hour) {
       return cached;
@@ -178,8 +185,11 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
     _notifyListeners();
 
     try {
-      _sites = await loadSitesFromAssets()
-        ..sort((a, b) => a.nom.compareTo(b.nom));
+      await _details.load();
+      await feedback.load();
+      _sites = [
+        for (final site in await loadSitesFromAssets()) _details.apply(site),
+      ]..sort((a, b) => a.nom.compareTo(b.nom));
       _favorites = await _favoritesService.loadFavorites();
       await profileService.load();
       _initialized = true;
@@ -261,6 +271,23 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
     _notifyListeners();
     await _favoritesService.toggleFavorite(site.nom);
     if (isFavorite(site.nom)) await loadWeather(site);
+  }
+
+  /// Le site à jour : sa description a pu changer depuis l'ouverture de l'écran.
+  Site current(Site site) =>
+      _sites.where((s) => s.nom == site.nom).firstOrNull ?? site;
+
+  /// Garde l'inclinaison et l'abri du vent donnés par le grimpeur.
+  Future<void> describeSite(Site site, SiteDetails details) async {
+    await _details.save(site.nom, details);
+    _sites = [
+      for (final s in _sites) s.nom == site.nom ? _details.apply(s) : s,
+    ];
+    _nearbySites = [
+      for (final n in _nearbySites)
+        (site: current(n.site), distanceKm: n.distanceKm),
+    ];
+    _notifyListeners();
   }
 
   Future<void> searchPlaces(String query) async {
@@ -378,6 +405,7 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
   void dispose() {
     _disposed = true;
     profileService.dispose();
+    feedback.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }

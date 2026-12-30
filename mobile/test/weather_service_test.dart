@@ -14,9 +14,10 @@ void main() {
           expect(request.url.scheme, 'https');
           expect(request.url.host, 'api.open-meteo.com');
           expect(request.url.queryParameters['timezone'], 'Europe/Paris');
-          expect(request.url.queryParameters['past_days'], '7');
+          expect(request.url.queryParameters['past_days'], '21');
           final hourly = request.url.queryParameters['hourly']!.split(',');
           expect(hourly, contains('weather_code'));
+          expect(hourly, contains('diffuse_radiation'));
           expect(hourly, isNot(contains('thunderstorm_probability')));
           return http.Response(_jsonPayload(now), 200);
         }),

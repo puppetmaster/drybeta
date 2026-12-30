@@ -95,6 +95,29 @@ class Site {
     );
   }
 
+  /// Le même site, tel que le grimpeur le décrit.
+  Site described({required double wallAngle, required String windExposure}) =>
+      Site(
+        nom: nom,
+        latitude: latitude,
+        longitude: longitude,
+        rockType: rockType,
+        wallOrientations: wallOrientations,
+        wallAngle: wallAngle,
+        windExposure: windExposure,
+        department: department,
+        town: town,
+        minHeight: minHeight,
+        maxHeight: maxHeight,
+        numberOfRoutes: numberOfRoutes,
+        minGrade: minGrade,
+        maxGrade: maxGrade,
+        climbingType: climbingType,
+        accessNote: accessNote,
+        closures: closures,
+        sectorDistribution: sectorDistribution,
+      );
+
   bool isClosedOn(DateTime date) => closures.any((c) => c.contains(date));
 
   /// Azimut → part des voies (total 1). Sans [sectorDistribution], les

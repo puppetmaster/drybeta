@@ -68,7 +68,7 @@ void main() {
       from: DateTime(2026, 12, 29),
     );
 
-    expect(f.days.first.window!.end.hour, 17);
+    expect(f.days.first.window!.end.hour, lessThanOrEqualTo(17));
     expect(f.days.first.upcoming.last.hour, 16);
     expect(f.days[1].upcoming.first.hour, 8);
     expect(f.days[1].window!.start.hour, greaterThanOrEqualTo(8));
@@ -86,7 +86,7 @@ void main() {
     expect(f.nextDay, 1);
   });
 
-  test('un orage après le coucher du soleil ferme quand même la journée', () {
+  test('un orage après le coucher du soleil ferme aussi l’après-midi', () {
     final f = forecast(
       now: DateTime(2026, 12, 29, 9),
       from: DateTime(2026, 12, 29),
@@ -94,7 +94,8 @@ void main() {
     );
 
     expect(f.days.first.storm!.hour, 19);
-    expect(f.days.first.best, 0);
+    expect(f.days.first.window!.end.hour, lessThanOrEqualTo(13));
+    expect(_plain(f.days.first.sentence), endsWith('orage vers 19 h'));
   });
 
   test('après 21 h, la journée est terminée', () {
@@ -174,15 +175,53 @@ void main() {
       expect(_plain(day.sentence), contains('rage possible vers 6 h'));
     });
 
-    test('ferme toute la journée, même le matin', () {
-      final f = forecast(storms: {24 + 18});
+    test('le soir : seul le matin reste conseillé', () {
+      final day = forecast(storms: {24 + 18}).days[1];
+
+      expect(day.window!.end.hour, lessThanOrEqualTo(12));
+      expect(_plain(day.sentence), endsWith('orage vers 18 h'));
+    });
+
+    test('pressenti à 17 h : aucun créneau autour ni le soir', () {
+      final weather = testWeather();
+      final f = SiteForecast(
+        site: testSite,
+        weather: WeatherData(
+          hourly: [
+            for (final h in weather.hourly)
+              if (h.time == DateTime(2026, 4, 19, 17))
+                HourlyWeather(
+                  time: h.time,
+                  temperature: h.temperature,
+                  humidity: h.humidity,
+                  precipitation: 0,
+                  uvIndex: h.uvIndex,
+                  precipitationProbability: 45,
+                  windSpeed: h.windSpeed,
+                  directRadiation: h.directRadiation,
+                  cape: 1500,
+                )
+              else
+                h,
+          ],
+        ),
+        profile: ClimberProfile.intermediate,
+        now: testNow,
+      );
+
+      expect(f.days[1].window!.end.hour, lessThanOrEqualTo(14));
+      expect(_plain(f.days[1].sentence), contains('orage possible vers 17 h'));
+    });
+
+    test('en début d’après-midi : ferme toute la journée', () {
+      final f = forecast(storms: {24 + 13});
 
       expect(f.days[0].best, greaterThan(goodScore));
       expect(f.days[1].best, 0);
       expect(f.days[1].window, isNull);
       expect(
         _plain(f.days[1].sentence),
-        'Orage vers 18 h, journée déconseillée',
+        'Orage vers 13 h, journée déconseillée',
       );
     });
 

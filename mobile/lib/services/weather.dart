@@ -18,6 +18,7 @@ class HourlyWeather {
     required this.precipitationProbability,
     required this.windSpeed,
     required this.directRadiation,
+    this.diffuseRadiation = 0,
     this.weatherCode = 0,
     this.apparentTemperature,
     this.windDirection,
@@ -32,7 +33,12 @@ class HourlyWeather {
   final double uvIndex;
   final double precipitationProbability;
   final double windSpeed;
+
+  /// Soleil direct reçu par un sol plat (W/m²).
   final double directRadiation;
+
+  /// Lumière du ciel et des nuages reçue par un sol plat (W/m²).
+  final double diffuseRadiation;
 
   /// Code météo WMO (0 : ciel clair ; 95 et plus : orage).
   final int weatherCode;
@@ -85,10 +91,10 @@ class WeatherService {
         'hourly':
             'temperature_2m,relative_humidity_2m,precipitation,'
             'precipitation_probability,weather_code,'
-            'direct_radiation,wind_speed_10m,uv_index,'
+            'direct_radiation,diffuse_radiation,wind_speed_10m,uv_index,'
             'apparent_temperature,wind_direction_10m,cloud_cover,cape',
-        // 7 jours : l'eau restée dans le rocher se suit heure par heure.
-        'past_days': '7',
+        // 21 jours : un massif calcaire se vide lentement
+        'past_days': '21',
         'forecast_days': '16',
         'timezone': 'Europe/Paris',
       },
@@ -148,6 +154,9 @@ class WeatherService {
     final directRadiations = _asNullableDoubleList(
       hourlyJson['direct_radiation'],
     );
+    final diffuseRadiations = _asNullableDoubleList(
+      hourlyJson['diffuse_radiation'],
+    );
     final windSpeeds = _asNullableDoubleList(hourlyJson['wind_speed_10m']);
     final feltTemperatures = _asNullableDoubleList(
       hourlyJson['apparent_temperature'],
@@ -184,6 +193,7 @@ class WeatherService {
             weatherCode: _valueAt(weatherCodes, index).toInt(),
             windSpeed: _valueAt(windSpeeds, index),
             directRadiation: during(directRadiations, index) ?? 0,
+            diffuseRadiation: during(diffuseRadiations, index) ?? 0,
             apparentTemperature: feltTemperatures.elementAtOrNull(index),
             windDirection: windDirections.elementAtOrNull(index),
             cloudCover: _valueAt(cloudCovers, index),

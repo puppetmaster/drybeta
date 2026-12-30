@@ -113,12 +113,12 @@ void main() {
   });
 
   testWidgets('un orage demain : l’accueil le dit', (tester) async {
-    await start(tester, weather: testWeather(storms: {24 + 16}));
+    await start(tester, weather: testWeather(storms: {24 + 13}));
     await tester.tap(find.text('Dim.'));
     await tester.pumpAndSettle();
 
     expect(find.text('Rien de bon dimanche'), findsOne);
-    expect(find.textContaining('Orage vers 16'), findsWidgets);
+    expect(find.textContaining('Orage vers 13'), findsWidgets);
   });
 
   testWidgets('sans favori : l’accueil propose d’en choisir', (tester) async {
@@ -307,6 +307,71 @@ void main() {
     await home.controller.profileService.setProfile(ClimberProfile.boulderer);
 
     expect(best(), greaterThan(before));
+  });
+
+  testWidgets('décrire la falaise change son calcul et se garde', (
+    tester,
+  ) async {
+    await start(tester);
+    await open(tester, find.text('Saffres'));
+    await open(tester, find.text('Décrire la falaise'));
+    await tester.tap(find.text('Dévers'));
+    await tester.tap(find.text('Abritée'));
+    await tester.pumpAndSettle();
+    await open(tester, find.text('Enregistrer'));
+
+    final home =
+        tester.element(find.byType(HomeScreen, skipOffstage: false)).widget
+            as HomeScreen;
+    final site = home.controller.sites.firstWhere((s) => s.nom == 'Saffres');
+    expect((site.wallAngle, site.windExposure), (115, 'sheltered'));
+    expect(home.controller.forecastFor(site)!.site.wallAngle, 115);
+
+    final next = SiteController(weatherService: FakeWeather(null));
+    addTearDown(next.dispose);
+    rootBundle.clear();
+    await tester.runAsync(next.loadSites);
+    expect(next.sites.firstWhere((s) => s.nom == 'Saffres').wallAngle, 115);
+  });
+
+  testWidgets('donner son avis : gardé, puis copié depuis les réglages', (
+    tester,
+  ) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      },
+    );
+    await start(tester);
+    await open(tester, find.text('Saffres'));
+    await open(tester, find.text('C’était comment ?'));
+    // l'avis porte sur une heure déjà vécue, pas sur le créneau à venir
+    expect(find.textContaining('à 10\u00a0h ?'), findsOne);
+    await tester.tap(find.text('Bon').last);
+    await tester.tap(find.text('Sec'));
+    await tester.pumpAndSettle();
+    await open(tester, find.text('Enregistrer mon avis'));
+    expect(find.text('Avis enregistré. Merci !'), findsOne);
+
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    // le message disparaît de lui-même
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byTooltip('Réglages'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Réglages'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('1 avis gardé'), findsOne);
+    await open(tester, find.text('Copier mes avis'));
+    final lines = copied!.split('\n');
+    expect(lines, hasLength(2));
+    expect(lines[1], startsWith('Saffres;2026-04-18T10:00;good;dry;'));
+    expect(lines[1].split(';'), hasLength(lines[0].split(';').length));
   });
 
   testWidgets('la nuit tombée, l’appli montre demain', (tester) async {

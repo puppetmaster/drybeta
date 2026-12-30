@@ -32,22 +32,48 @@ class StabilityScore {
   final DateTime? stormAt;
 }
 
-// Air très instable et pluie probable : orage possible avant que le code météo
-// ne l'annonce.
-const double _stormCape = 800; // J/kg
-const double _stormRainProbability = 40; // %
+/// Risque d'orage (0 à 1) à partir duquel on le dit.
+const double stormRiskToTell = 0.35;
+
+/// Risque d'orage de l'heure : 1 s'il est prévu ; sinon il monte peu à peu avec
+/// l'instabilité de l'air et la probabilité de pluie, sans seuil brutal.
+double stormRiskOf(HourlyWeather hour) => hour.isThunderstorm
+    ? 1
+    : math.min(
+        interpolate(hour.cape, const [(400, 0), (1200, 1)]),
+        interpolate(hour.precipitationProbability, const [(20, 0), (60, 1)]),
+      );
 
 /// Orage prévu ou pressenti.
-bool isStormy(HourlyWeather hour) =>
-    hour.isThunderstorm ||
-    (hour.cape >= _stormCape &&
-        hour.precipitationProbability >= _stormRainProbability);
+bool isStormy(HourlyWeather hour) => stormRiskOf(hour) >= stormRiskToTell;
+
+/// Heures sans grimper avant et après un orage possible. S'il est prévu, la note
+/// tombe à 0 dès 6 h avant (voir `ScoringService`).
+const int _hoursBeforeStorm = 3;
+const int _hoursAfterStorm = 6;
+
+/// Note maximale d'une heure entourée d'orages ; null si rien ne la limite.
+double? stormCap(List<HourlyWeather> hourly, int index) {
+  final time = hourly[index].time;
+  var risk = 0.0;
+  for (
+    var i = math.max(0, index - _hoursAfterStorm);
+    i < hourly.length && i <= index + _hoursBeforeStorm;
+    i++
+  ) {
+    final gap = hourly[i].time.difference(time).inHours;
+    if (gap < -_hoursAfterStorm || gap > _hoursBeforeStorm) continue;
+    risk = math.max(risk, stormRiskOf(hourly[i]));
+  }
+  final cap = interpolate(risk, const [(0.2, 10), (0.5, 3)]);
+  return cap < 10 ? cap : null;
+}
 
 double _periodScore(Iterable<HourlyWeather> hours) {
   if (hours.isEmpty) return 10;
   final rain = hours.map((h) => h.precipitationProbability).reduce(math.max);
-  final score = clampScore(10 - rain / 10);
-  return hours.any(isStormy) ? math.min(score, 2) : score;
+  final storm = hours.map(stormRiskOf).reduce(math.max);
+  return math.min(clampScore(10 - rain / 10), 10 - 8 * storm);
 }
 
 double _meanRain(List<HourlyWeather> hours) => hours.isEmpty
