@@ -60,9 +60,15 @@ class HourlyWeather {
 
 /// Prévision d'un lieu, heure par heure, jours passés compris.
 class WeatherData {
-  const WeatherData({required this.hourly});
+  const WeatherData({
+    required this.hourly,
+    this.utcOffset = const Duration(hours: 1),
+  });
 
   final List<HourlyWeather> hourly;
+
+  /// Avance de l'heure de la prévision sur l'heure universelle.
+  final Duration utcOffset;
 }
 
 class WeatherFetchException implements Exception {
@@ -83,7 +89,21 @@ class WeatherService {
   final http.Client _client;
   final Duration _timeout;
 
-  Future<WeatherData> fetchWeather(double lat, double lon) async {
+  /// Météo d'un site, à l'heure de Paris.
+  Future<WeatherData> fetchWeather(double lat, double lon) =>
+      // 21 jours : un massif calcaire se vide lentement
+      _fetch(lat, lon, pastDays: 21, timezone: 'Europe/Paris');
+
+  /// Météo d'un lieu quelconque, à l'heure de ce lieu.
+  Future<WeatherData> fetchLocalWeather(double lat, double lon) =>
+      _fetch(lat, lon, pastDays: 0, timezone: 'auto');
+
+  Future<WeatherData> _fetch(
+    double lat,
+    double lon, {
+    required int pastDays,
+    required String timezone,
+  }) async {
     final uri = Uri.parse(_baseUrl).replace(
       queryParameters: <String, String>{
         'latitude': lat.toString(),
@@ -93,10 +113,9 @@ class WeatherService {
             'precipitation_probability,weather_code,'
             'direct_radiation,diffuse_radiation,wind_speed_10m,uv_index,'
             'apparent_temperature,wind_direction_10m,cloud_cover,cape',
-        // 21 jours : un massif calcaire se vide lentement
-        'past_days': '21',
+        'past_days': '$pastDays',
         'forecast_days': '16',
-        'timezone': 'Europe/Paris',
+        'timezone': timezone,
       },
     );
 
@@ -118,6 +137,9 @@ class WeatherService {
       final json = jsonDecode(response.body) as Map<String, dynamic>;
       return WeatherData(
         hourly: _parseHourly(json['hourly'] as Map<String, dynamic>?),
+        utcOffset: Duration(
+          seconds: json['utc_offset_seconds'] as int? ?? 3600,
+        ),
       );
     } on TimeoutException {
       throw const WeatherFetchException(

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:meteogrimpe_app/controllers/site_controller.dart';
 import 'package:meteogrimpe_app/models/site.dart';
+import 'package:meteogrimpe_app/screens/local_weather_screen.dart';
 import 'package:meteogrimpe_app/screens/search_screen.dart';
 import 'package:meteogrimpe_app/screens/site_screen.dart';
 import 'package:meteogrimpe_app/services/site_forecast.dart';
@@ -9,6 +10,7 @@ import 'package:meteogrimpe_app/services/theme_service.dart';
 import 'package:meteogrimpe_app/theme/dry_theme.dart';
 import 'package:meteogrimpe_app/utils/format.dart';
 import 'package:meteogrimpe_app/widgets/choice_tabs.dart';
+import 'package:meteogrimpe_app/widgets/local_weather_band.dart';
 import 'package:meteogrimpe_app/widgets/rock_scene.dart';
 import 'package:meteogrimpe_app/widgets/settings_sheet.dart';
 import 'package:meteogrimpe_app/widgets/site_row.dart';
@@ -23,7 +25,7 @@ List<String> dayTabLabels(DateTime now) => [
     capitalize(shortWeekday(DateTime(now.year, now.month, now.day + d))),
 ];
 
-/// Où grimper : le meilleur favori du jour, puis les autres.
+/// La météo d'ici, puis où grimper : le meilleur favori du jour et les autres.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     required this.controller,
@@ -78,7 +80,13 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: ListView(
                         physics: const AlwaysScrollableScrollPhysics(),
                         padding: const EdgeInsets.only(bottom: 16),
-                        children: _content(day, now),
+                        children: [
+                          LocalWeatherBand(
+                            controller: _controller.here,
+                            onOpen: _openLocalWeather,
+                          ),
+                          ..._content(day, now),
+                        ],
                       ),
                     ),
                   ),
@@ -257,6 +265,12 @@ class _HomeScreenState extends State<HomeScreen> {
   void _openSite(Site site, int day) => Navigator.of(context).push(
     MaterialPageRoute<void>(
       builder: (_) => SiteScreen(controller: _controller, site: site, day: day),
+    ),
+  );
+
+  void _openLocalWeather() => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => LocalWeatherScreen(controller: _controller.here),
     ),
   );
 

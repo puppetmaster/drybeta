@@ -40,6 +40,24 @@ void main() {
       expect(last.directRadiation, 650);
     });
 
+    test('météo d’un lieu : à son heure, sans les jours passés', () async {
+      final service = WeatherService(
+        client: MockClient((request) async {
+          expect(request.url.queryParameters['timezone'], 'auto');
+          expect(request.url.queryParameters['past_days'], '0');
+          final json = jsonDecode(_jsonPayload(DateTime(2026, 4, 23, 14)));
+          return http.Response(
+            jsonEncode({...json as Map, 'utc_offset_seconds': -14400}),
+            200,
+          );
+        }),
+      );
+
+      final weather = await service.fetchLocalWeather(45.5, -73.57);
+      expect(weather.utcOffset, const Duration(hours: -4));
+      expect(weather.hourly, isNotEmpty);
+    });
+
     test(
       'range pluie, risque et rayonnement à l’heure où ils commencent',
       () async {

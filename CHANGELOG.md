@@ -14,10 +14,11 @@ Une version se publie en datant sa section : voir [docs/PUBLICATION.md](docs/PUB
 - Les jours au-delà du troisième sont marqués « à confirmer ».
 - Nouvelle interface, claire et sombre. L'accueil répond à « où grimper, et quand ? » pour aujourd'hui et les 4 jours suivants : le meilleur favori, puis les autres.
 - Fiche d'un site : paroi bleue quand elle est mouillée, meilleur moment de la journée, et un curseur d'heure qui recalcule la note, le conseil et les quatre critères.
+- La météo là où tu es, en haut de l'accueil, même loin des falaises : le temps qu'il fait et ce qui arrive. Un appui ouvre les 24 prochaines heures, les graphiques et 16 jours. La position n'est lue qu'après ta demande, et arrondie à 1 km pour le service météo.
 - Température, vent, humidité et pluie sur la fiche, à l'heure choisie ; résumé du jour sous chaque site. La température du meilleur site s'affiche en grand sur l'accueil.
 - « Voir toute la météo » : graphiques heure par heure, séchage du rocher sur 12 jours, détail du calcul de la note et tableau à 16 jours.
 - Recherche unique par site, village ou lieu. Tous les sites s'ouvrent, favoris ou non. Elle remplace les onglets Sites et Météo.
-- « Autour de moi » range les sites par distance, chacun avec sa propre météo. L'appli ne demande plus la position au lancement.
+- « Autour de moi » range les sites par distance, chacun avec sa propre météo. L'appli ne demande pas la position au premier lancement.
 - Restrictions d'accès affichées sur la fiche (biotope, chasse) ; un site fermé n'est jamais conseillé.
 - L'accueil annonce un orage possible, le risque de pluie et la pluie qui suit le créneau conseillé.
 - Pluie et rayonnement recalés d'une heure : un créneau ne déborde plus sur le début de l'averse.

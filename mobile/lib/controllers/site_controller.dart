@@ -5,6 +5,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:meteogrimpe_app/models/site.dart';
 import 'package:meteogrimpe_app/services/favorites_service.dart';
 import 'package:meteogrimpe_app/services/feedback_service.dart';
+import 'package:meteogrimpe_app/services/local_weather.dart';
 import 'package:meteogrimpe_app/services/location_service.dart';
 import 'package:meteogrimpe_app/services/place_search_service.dart';
 import 'package:meteogrimpe_app/services/profile_service.dart';
@@ -46,6 +47,13 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
   /// Les falaises décrites par le grimpeur, et ses avis sur les notes.
   final SiteDetailsService _details = SiteDetailsService();
   final FeedbackService feedback = FeedbackService();
+
+  /// La météo là où est le téléphone.
+  late final LocalWeatherController here = LocalWeatherController(
+    weatherService: _weatherService,
+    locationService: _locationService,
+    now: _now,
+  );
 
   static const Duration _weatherCacheTtl = Duration(minutes: 30);
   static const Duration _pauseBetweenRequests = Duration(milliseconds: 300);
@@ -176,6 +184,7 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
     if (_initialized || _isLoading) {
       return;
     }
+    unawaited(here.start());
     await loadSites();
   }
 
@@ -203,9 +212,10 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
     if (_initialized) await _refreshFavorites(force: false);
   }
 
-  /// Recharge la météo des favoris.
-  Future<void> refresh() =>
-      _initialized ? _refreshFavorites(force: true) : initialize();
+  /// Recharge la météo d'ici et des favoris.
+  Future<void> refresh() => _initialized
+      ? Future.wait([here.refresh(force: true), _refreshFavorites(force: true)])
+      : initialize();
 
   Future<void> _refreshFavorites({required bool force}) async {
     if (_isRefreshing) return;
@@ -398,6 +408,7 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
     }
     // l'heure a pu changer : les écrans se recalculent
     _notifyListeners();
+    unawaited(here.refresh());
     unawaited(_refreshFavorites(force: false));
   }
 
@@ -406,6 +417,7 @@ class SiteController extends ChangeNotifier with WidgetsBindingObserver {
     _disposed = true;
     profileService.dispose();
     feedback.dispose();
+    here.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }

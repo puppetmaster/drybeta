@@ -92,10 +92,7 @@ class _TechnicalScreenState extends State<TechnicalScreen> {
     void onHour(int hour) => setState(() => _hour = hour);
 
     return switch (_view) {
-      _View.weather => [
-        _dayTabs(forecast),
-        WeatherView(day: day, hour: _hour, onHour: onHour),
-      ],
+      _View.weather => [_dayTabs(forecast), _weatherView(day, onHour)],
       _View.drying => [
         DryingView(
           key: ValueKey(_site.nom),
@@ -113,6 +110,17 @@ class _TechnicalScreenState extends State<TechnicalScreen> {
       ],
       _View.days => [DaysView(forecast: forecast)],
     };
+  }
+
+  Widget _weatherView(DayForecast day, ValueChanged<int> onHour) {
+    // une valeur par heure pleine, même les jours de changement d'heure
+    final hours = [for (var h = 0; h < 24; h++) day.at(h)];
+    return WeatherView(
+      hours: [for (final h in hours) h.weather],
+      scores: [for (final h in hours) h.score],
+      hour: _hour,
+      onHour: onHour,
+    );
   }
 
   Widget _title(DryColors c) {

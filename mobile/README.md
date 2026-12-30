@@ -1,6 +1,6 @@
 # DryBeta
 
-Conditions de grimpe des falaises de Bourgogne-Franche-Comté : une note sur 10 par site, à partir de la météo d'Open-Meteo.
+La météo là où tu es, et les conditions de grimpe des falaises de Bourgogne-Franche-Comté : une note sur 10 par site, à partir de la météo d'Open-Meteo.
 
 - Méthode de calcul : [docs/DryBeta_Methode_Calcul.md](docs/DryBeta_Methode_Calcul.md)
 - Publier une version : [../docs/PUBLICATION.md](../docs/PUBLICATION.md)
@@ -15,7 +15,7 @@ fvm flutter test
 fvm flutter run
 ```
 
-« Autour de moi » n'existe que sur Android : [Locator.kt](android/app/src/main/kotlin/io/github/puppetmaster/drybeta/Locator.kt) lit la localisation du système, sans les services Google.
+« Autour de moi » et la météo là où tu es n'existent que sur Android : [Locator.kt](android/app/src/main/kotlin/io/github/puppetmaster/drybeta/Locator.kt) lit la localisation du système, sans les services Google.
 
 ## Licence
 

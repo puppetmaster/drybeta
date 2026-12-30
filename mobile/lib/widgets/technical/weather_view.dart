@@ -1,7 +1,10 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:meteogrimpe_app/services/site_forecast.dart';
+import 'package:meteogrimpe_app/services/scoring.dart';
+import 'package:meteogrimpe_app/services/scoring/ci_calculator.dart';
+import 'package:meteogrimpe_app/services/scoring/scoring_math.dart';
+import 'package:meteogrimpe_app/services/weather.dart';
 import 'package:meteogrimpe_app/theme/dry_theme.dart';
 import 'package:meteogrimpe_app/utils/format.dart';
 import 'package:meteogrimpe_app/widgets/hour_slider.dart';
@@ -10,13 +13,18 @@ import 'package:meteogrimpe_app/widgets/technical/chart_panel.dart';
 /// La journée heure par heure : tous les graphiques partagent un curseur.
 class WeatherView extends StatelessWidget {
   const WeatherView({
-    required this.day,
+    required this.hours,
     required this.hour,
     required this.onHour,
+    this.scores,
     super.key,
   });
 
-  final DayForecast day;
+  /// Les 24 heures de la journée.
+  final List<HourlyWeather> hours;
+
+  /// Ce que ces heures donnent sur une falaise ; null loin d'un site.
+  final List<CCSResult>? scores;
   final int hour;
   final ValueChanged<int> onHour;
 
@@ -25,24 +33,27 @@ class WeatherView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.dry;
-    // une valeur par heure pleine, même les jours de changement d'heure
-    final hours = [for (var h = 0; h < 24; h++) day.at(h)];
-    final selected = hours[hour];
-    final w = selected.weather;
-    final s = selected.score;
-    List<double> values(double Function(HourForecast h) pick) => [
+    final w = hours[hour];
+    final s = scores?[hour];
+    List<double> values(double Function(HourlyWeather h) pick) => [
       for (final h in hours) pick(h),
     ];
 
-    final air = values((h) => h.weather.temperature);
-    final rock = values((h) => h.score.rockTemperature);
-    final dew = values((h) => h.score.dewPoint);
-    final all = [...air, ...rock, ...dew];
+    final air = values((h) => h.temperature);
+    // sans falaise, le ressenti prend la place du rocher
+    final second = [
+      if (scores case final scores?)
+        for (final s in scores) s.rockTemperature
+      else
+        ...values(_felt),
+    ];
+    final dew = values((h) => dewPoint(h.temperature, h.humidity));
+    final all = [...air, ...second, ...dew];
     final low = (all.reduce(math.min) / 5).floor() * 5.0;
     final high = math.max(low + 5, (all.reduce(math.max) / 5).ceil() * 5.0);
-    final rain = values((h) => h.weather.precipitation);
+    final rain = values((h) => h.precipitation);
     final rainMax = niceMax(rain.reduce(math.max));
-    final wind = values((h) => h.weather.windSpeed);
+    final wind = values((h) => h.windSpeed);
     final windMax = niceMax(math.max(10, wind.reduce(math.max)));
     final direction = w.windDirection;
 
@@ -80,18 +91,24 @@ class WeatherView extends StatelessWidget {
             spacing: 12,
             children: [
               _Key('Air', value: air[hour], color: c.onGround),
-              _Key('Rocher', value: rock[hour], color: c.lineRock),
+              _Key(
+                s == null ? 'Ressenti' : 'Rocher',
+                value: second[hour],
+                color: c.lineRock,
+              ),
               _Key('Rosée', value: dew[hour], color: c.lineWater),
             ],
           ),
-          label: 'Température de l’air, du rocher et point de rosée',
+          label: s == null
+              ? 'Température de l’air, ressentie et point de rosée'
+              : 'Température de l’air, du rocher et point de rosée',
           min: low,
           max: high,
           height: 136,
           lines: [
             ChartLine(dew, c.lineWater),
             ChartLine(air, c.onGround),
-            ChartLine(rock, c.lineRock),
+            ChartLine(second, c.lineRock),
           ],
           grid: {
             for (final v in {
@@ -131,7 +148,7 @@ class WeatherView extends StatelessWidget {
           ),
           label: 'Rayonnement direct du soleil',
           max: _fullSun,
-          bars: values((h) => h.weather.directRadiation),
+          bars: values((h) => h.directRadiation),
           barColor: c.barSun,
           grid: {_fullSun: '${_fullSun.round()} W/m²'},
         ),
@@ -148,19 +165,24 @@ class WeatherView extends StatelessWidget {
         MetricGrid(
           columns: 4,
           metrics: [
-            ('Ressenti', '${fr(s.feltTemperature)}°'),
+            if (s != null) ('Ressenti', '${fr(s.feltTemperature)}°'),
             ('Humidité', '${w.humidity.round()} %'),
             ('Nuages', '${w.cloudCover.round()} %'),
             ('Indice UV', fr(w.uvIndex)),
             ('CAPE', '${w.cape.round()} J/kg'),
-            ('Écart rosée', '${fr(s.rockTemperature - s.dewPoint)}°'),
-            ('Condensation', s.hasCondensation ? 'oui' : 'non'),
-            ('Note', fr(s.ccs)),
+            if (s != null) ...[
+              ('Écart rosée', '${fr(s.rockTemperature - s.dewPoint)}°'),
+              ('Condensation', s.hasCondensation ? 'oui' : 'non'),
+              ('Note', fr(s.ccs)),
+            ],
           ],
         ),
       ],
     );
   }
+
+  static double _felt(HourlyWeather w) =>
+      w.apparentTemperature ?? windChill(w.temperature, w.windSpeed);
 
   /// D'où vient le vent : « de sud-ouest », « d'est ».
   static String _from(double degrees) {
