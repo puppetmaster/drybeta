@@ -22,6 +22,10 @@ double interpolate(double value, List<(double, double)> points) {
   return points.last.$2;
 }
 
+/// Pression de vapeur saturante (kPa), formule de Magnus-Tetens.
+double saturationPressure(double temp) =>
+    0.6108 * math.exp(17.625 * temp / (243.04 + temp));
+
 /// Point de rosée (°C), formule de Magnus-Tetens.
 double dewPoint(double tempAir, double humidity) {
   final bounded = humidity.clamp(1, 100).toDouble();

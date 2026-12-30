@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:meteogrimpe_app/models/site.dart';
 import 'package:meteogrimpe_app/services/weather.dart';
+import 'package:meteogrimpe_app/utils/site_time.dart';
 
 /// Un samedi d'avril à 10 h 20, l'heure des tests d'écran.
 final DateTime testNow = DateTime(2026, 4, 18, 10, 20);
@@ -47,7 +48,7 @@ WeatherData testWeather({
         cape: cape,
       ),
   ];
-  return WeatherData(hourly: hourly);
+  return WeatherData(hourly: hourly, utcOffset: siteUtcOffset(from ?? testNow));
 }
 
 double _sun(int h) => math.max(0, math.sin((h % 24 - 6.5) / 14 * math.pi));
@@ -61,6 +62,16 @@ class FakeWeather extends WeatherService {
   final Map<double, WeatherData> byLatitude;
   Exception error = const WeatherFetchException('Pas de réseau.');
   final List<(double, double)> calls = [];
+
+  /// Météo du lieu où est le téléphone ; [weather] par défaut.
+  WeatherData? localWeather;
+  final List<(double, double)> localCalls = [];
+
+  @override
+  Future<WeatherData> fetchLocalWeather(double lat, double lon) async {
+    localCalls.add((lat, lon));
+    return localWeather ?? weather ?? (throw error);
+  }
 
   @override
   Future<WeatherData> fetchWeather(double lat, double lon) async {

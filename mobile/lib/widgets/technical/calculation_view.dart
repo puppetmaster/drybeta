@@ -162,6 +162,7 @@ class CalculationView extends StatelessWidget {
 
   String _dryness(HourForecast h) {
     final hours = h.score.drying.hoursToDry;
+    if (h.score.drying.isFrozen) return 'Rocher gelé';
     if (hours == null) return 'Pas sec avant 16 jours';
     if (hours == 0) return 'Rocher sec';
     return 'Sec dans ${hours.round()} h${h.isWet ? '' : ', compté sec'}';
@@ -188,6 +189,8 @@ class CalculationView extends StatelessWidget {
               : 'Mouillé, sec dans ${hours.round()} h',
           'max ${_short(cap)}',
         ),
+      if (calc.stormCap case final cap? when !s.thunderstormAlert)
+        ('Orage possible à quelques heures', 'max ${_short(cap)}'),
       if (s.thunderstormAlert) ('Orage dans les 6 h', '0'),
       if (calc.dayFactor < 1)
         (

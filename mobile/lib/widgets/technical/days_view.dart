@@ -38,7 +38,7 @@ class DaysView extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(top: 14),
             child: Text(
-              'Note : la meilleure de la journée, 0 si un orage est prévu. Au sec : heures de rocher '
+              'Note : la meilleure de la journée, à l’écart des orages. Au sec : heures de rocher '
               'sec entre 7 h et 20 h.',
               style: context.type(14, color: context.dry.soft),
             ),

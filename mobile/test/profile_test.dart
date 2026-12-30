@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meteogrimpe_app/models/climber_profile.dart';
+import 'package:meteogrimpe_app/services/feedback_service.dart';
 import 'package:meteogrimpe_app/services/profile_service.dart';
 import 'package:meteogrimpe_app/services/theme_service.dart';
 import 'package:meteogrimpe_app/widgets/settings_sheet.dart';
@@ -35,6 +36,7 @@ void main() {
           body: SettingsSheet(
             profileService: service,
             themeService: ThemeService(),
+            feedback: FeedbackService(),
           ),
         ),
       ),

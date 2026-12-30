@@ -18,6 +18,7 @@ class HourlyWeather {
     required this.precipitationProbability,
     required this.windSpeed,
     required this.directRadiation,
+    this.diffuseRadiation = 0,
     this.weatherCode = 0,
     this.apparentTemperature,
     this.windDirection,
@@ -32,7 +33,12 @@ class HourlyWeather {
   final double uvIndex;
   final double precipitationProbability;
   final double windSpeed;
+
+  /// Soleil direct reçu par un sol plat (W/m²).
   final double directRadiation;
+
+  /// Lumière du ciel et des nuages reçue par un sol plat (W/m²).
+  final double diffuseRadiation;
 
   /// Code météo WMO (0 : ciel clair ; 95 et plus : orage).
   final int weatherCode;
@@ -54,9 +60,15 @@ class HourlyWeather {
 
 /// Prévision d'un lieu, heure par heure, jours passés compris.
 class WeatherData {
-  const WeatherData({required this.hourly});
+  const WeatherData({
+    required this.hourly,
+    this.utcOffset = const Duration(hours: 1),
+  });
 
   final List<HourlyWeather> hourly;
+
+  /// Avance de l'heure de la prévision sur l'heure universelle.
+  final Duration utcOffset;
 }
 
 class WeatherFetchException implements Exception {
@@ -77,7 +89,21 @@ class WeatherService {
   final http.Client _client;
   final Duration _timeout;
 
-  Future<WeatherData> fetchWeather(double lat, double lon) async {
+  /// Météo d'un site, à l'heure de Paris.
+  Future<WeatherData> fetchWeather(double lat, double lon) =>
+      // 21 jours : un massif calcaire se vide lentement
+      _fetch(lat, lon, pastDays: 21, timezone: 'Europe/Paris');
+
+  /// Météo d'un lieu quelconque, à l'heure de ce lieu.
+  Future<WeatherData> fetchLocalWeather(double lat, double lon) =>
+      _fetch(lat, lon, pastDays: 0, timezone: 'auto');
+
+  Future<WeatherData> _fetch(
+    double lat,
+    double lon, {
+    required int pastDays,
+    required String timezone,
+  }) async {
     final uri = Uri.parse(_baseUrl).replace(
       queryParameters: <String, String>{
         'latitude': lat.toString(),
@@ -85,12 +111,11 @@ class WeatherService {
         'hourly':
             'temperature_2m,relative_humidity_2m,precipitation,'
             'precipitation_probability,weather_code,'
-            'direct_radiation,wind_speed_10m,uv_index,'
+            'direct_radiation,diffuse_radiation,wind_speed_10m,uv_index,'
             'apparent_temperature,wind_direction_10m,cloud_cover,cape',
-        // 7 jours : l'eau restée dans le rocher se suit heure par heure.
-        'past_days': '7',
+        'past_days': '$pastDays',
         'forecast_days': '16',
-        'timezone': 'Europe/Paris',
+        'timezone': timezone,
       },
     );
 
@@ -112,6 +137,9 @@ class WeatherService {
       final json = jsonDecode(response.body) as Map<String, dynamic>;
       return WeatherData(
         hourly: _parseHourly(json['hourly'] as Map<String, dynamic>?),
+        utcOffset: Duration(
+          seconds: json['utc_offset_seconds'] as int? ?? 3600,
+        ),
       );
     } on TimeoutException {
       throw const WeatherFetchException(
@@ -147,6 +175,9 @@ class WeatherService {
     final weatherCodes = _asNullableDoubleList(hourlyJson['weather_code']);
     final directRadiations = _asNullableDoubleList(
       hourlyJson['direct_radiation'],
+    );
+    final diffuseRadiations = _asNullableDoubleList(
+      hourlyJson['diffuse_radiation'],
     );
     final windSpeeds = _asNullableDoubleList(hourlyJson['wind_speed_10m']);
     final feltTemperatures = _asNullableDoubleList(
@@ -184,6 +215,7 @@ class WeatherService {
             weatherCode: _valueAt(weatherCodes, index).toInt(),
             windSpeed: _valueAt(windSpeeds, index),
             directRadiation: during(directRadiations, index) ?? 0,
+            diffuseRadiation: during(diffuseRadiations, index) ?? 0,
             apparentTemperature: feltTemperatures.elementAtOrNull(index),
             windDirection: windDirections.elementAtOrNull(index),
             cloudCover: _valueAt(cloudCovers, index),

@@ -13,6 +13,7 @@ import 'package:meteogrimpe_app/widgets/day_bar.dart';
 import 'package:meteogrimpe_app/widgets/hour_slider.dart';
 import 'package:meteogrimpe_app/widgets/rock_scene.dart';
 import 'package:meteogrimpe_app/widgets/site_row.dart';
+import 'package:meteogrimpe_app/widgets/site_sheets.dart';
 
 /// Fiche d'un site : sa paroi, sa note et ce qui l'explique, à l'heure choisie.
 class SiteScreen extends StatefulWidget {
@@ -39,7 +40,7 @@ class _SiteScreenState extends State<SiteScreen> {
 
   SiteController get _controller => widget.controller;
 
-  Site get _site => widget.site;
+  Site get _site => _controller.current(widget.site);
 
   @override
   void initState() {
@@ -115,7 +116,12 @@ class _SiteScreenState extends State<SiteScreen> {
         ),
       Padding(
         padding: const EdgeInsets.fromLTRB(24, 14, 24, 10),
-        child: Text(sentence, style: context.type(16, weight: 600)),
+        child: Text(
+          widget.day > DayForecast.reliableDays
+              ? '$sentence. Dans ${widget.day} jours : à confirmer.'
+              : sentence,
+          style: context.type(16, weight: 600),
+        ),
       ),
       HourSlider(
         min: firstClimbingHour,
@@ -163,17 +169,59 @@ class _SiteScreenState extends State<SiteScreen> {
               ),
               child: const Text('Voir toute la météo'),
             ),
+            const SizedBox(height: 4),
+            TextButton(
+              onPressed: () => _giveFeedback(forecast, hour),
+              child: const Text('C’était comment ?'),
+            ),
+            TextButton(
+              onPressed: _describe,
+              child: const Text('Décrire la falaise'),
+            ),
           ],
         ),
       ),
     ];
   }
 
+  Future<void> _describe() async {
+    final details = await askSiteDetails(context, _site);
+    if (details != null) await _controller.describeSite(_site, details);
+  }
+
+  /// L'avis porte sur aujourd'hui, à l'heure choisie si elle est passée.
+  Future<void> _giveFeedback(SiteForecast forecast, int hour) async {
+    final now = forecast.now.hour;
+    final past = forecast.days.first.at(
+      widget.day == 0 && hour < now ? hour : now,
+    );
+    final messenger = ScaffoldMessenger.of(context);
+    final answer = await askFeedback(context, past);
+    if (answer == null) return;
+    await _controller.feedback.add(
+      forecast,
+      past,
+      felt: answer.felt,
+      rock: answer.rock,
+    );
+    messenger.showSnackBar(
+      const SnackBar(content: Text('Avis enregistré. Merci !')),
+    );
+  }
+
   double _felt(HourlyWeather w) =>
       w.apparentTemperature ?? windChill(w.temperature, w.windSpeed);
 
   List<(String, double, String)> _criteria(HourForecast h) => [
-    ('Sécheresse', h.score.rdi, h.isWet ? 'Rocher mouillé' : 'Rocher sec'),
+    (
+      'Sécheresse',
+      h.score.rdi,
+      h.score.drying.isFrozen
+          ? 'Rocher gelé'
+          : h.isWet
+          ? 'Rocher mouillé'
+          : 'Rocher sec',
+    ),
     (
       'Adhérence',
       h.score.fi,
@@ -340,6 +388,7 @@ class _Scene extends StatelessWidget {
     if (site.isClosedOn(h.time)) return 'Accès interdit';
     if (h.score.thunderstormAlert) return 'Orage proche';
     if (h.isRaining) return 'Il pleut';
+    if (h.score.drying.isFrozen) return 'Rocher gelé';
     if (h.isWet) {
       final dryAt = forecast!.dryAfter(h.time);
       if (dryAt == null) return 'Mouillé, pas sec avant 16 jours';

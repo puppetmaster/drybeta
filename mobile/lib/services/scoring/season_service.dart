@@ -16,8 +16,6 @@ class SeasonAdjustment {
     this.drynessWeightDelta = 0,
     this.frictionWeightDelta = 0,
     this.comfortWeightDelta = 0,
-    this.optimalFrictionTemp = 13,
-    this.humiditySpan = 35,
     this.sunPenaltyMultiplier = 1,
     this.minClimbingTemp = 10,
   });
@@ -27,17 +25,27 @@ class SeasonAdjustment {
   final double frictionWeightDelta;
   final double comfortWeightDelta;
 
-  /// Température du rocher où l'adhérence est la meilleure (°C).
-  final double optimalFrictionTemp;
-
-  /// Tolérance à l'humidité (points de %) : plus petite, l'air humide pèse plus.
-  final double humiditySpan;
-
   /// Pénalité du soleil par temps chaud.
   final double sunPenaltyMultiplier;
 
   /// Ressenti à partir duquel il ne fait plus froid (°C).
   final double minClimbingTemp;
+
+  /// Mélange avec [next] : [t] vaut 0 pour cette saison, 1 pour la suivante.
+  SeasonAdjustment _towards(SeasonAdjustment next, double t, Season season) {
+    double mix(double a, double b) => a + (b - a) * t;
+    return SeasonAdjustment(
+      season: season,
+      drynessWeightDelta: mix(drynessWeightDelta, next.drynessWeightDelta),
+      frictionWeightDelta: mix(frictionWeightDelta, next.frictionWeightDelta),
+      comfortWeightDelta: mix(comfortWeightDelta, next.comfortWeightDelta),
+      sunPenaltyMultiplier: mix(
+        sunPenaltyMultiplier,
+        next.sunPenaltyMultiplier,
+      ),
+      minClimbingTemp: mix(minClimbingTemp, next.minClimbingTemp),
+    );
+  }
 }
 
 /// Saisons météorologiques de l'hémisphère nord.
@@ -49,15 +57,12 @@ class SeasonService {
       season: Season.winter,
       drynessWeightDelta: -0.05,
       comfortWeightDelta: 0.10,
-      optimalFrictionTemp: 8,
-      humiditySpan: 30,
       minClimbingTemp: 5,
     ),
     Season.spring: SeasonAdjustment(season: Season.spring),
     Season.summer: SeasonAdjustment(
       season: Season.summer,
       frictionWeightDelta: 0.05,
-      optimalFrictionTemp: 15,
       sunPenaltyMultiplier: 1.5,
     ),
     Season.autumn: SeasonAdjustment(season: Season.autumn),
@@ -70,6 +75,27 @@ class SeasonService {
     _ => Season.autumn,
   };
 
-  SeasonAdjustment adjustmentFor(DateTime date) =>
-      _adjustments[seasonOf(date)]!;
+  /// Demi-durée du passage d'une saison à l'autre (jours).
+  static const int _halfTransition = 15;
+
+  /// Les corrections glissent sur un mois : la note ne saute pas le 1er juin.
+  SeasonAdjustment adjustmentFor(DateTime date) {
+    final season = seasonOf(date);
+    final here = _adjustments[season]!;
+    final day = DateTime.utc(date.year, date.month, date.day);
+    // le début de saison le plus proche : ce mois-ci ou le suivant
+    for (final month in [date.month, date.month + 1]) {
+      final start = DateTime.utc(date.year, month);
+      if (start.month % 3 != 0) continue;
+      final days = day.difference(start).inDays;
+      if (days.abs() >= _halfTransition) continue;
+      final before = seasonOf(DateTime.utc(date.year, month - 1));
+      return _adjustments[before]!._towards(
+        _adjustments[seasonOf(start)]!,
+        (days + _halfTransition) / (2 * _halfTransition),
+        season,
+      );
+    }
+    return here;
+  }
 }

@@ -18,7 +18,8 @@ class LocationService {
 
   static const Map<String, String> _messages = <String, String>{
     'disabled': 'La localisation est désactivée sur l’appareil.',
-    'denied': 'Autorise la localisation pour trouver les sites proches.',
+    'denied':
+        'Autorise la localisation pour la météo et les sites autour de toi.',
     'blocked': 'La localisation est bloquée. Active-la dans les réglages.',
   };
 

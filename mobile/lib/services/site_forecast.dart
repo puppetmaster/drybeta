@@ -36,6 +36,12 @@ class HourForecast {
 
 /// Une journée sur un site : ses heures et le meilleur moment.
 class DayForecast {
+  /// Au-delà, la prévision change souvent : l'appli le dit.
+  static const int reliableDays = 3;
+
+  /// Un jour d'orage prévu, un créneau plus court ne vaut pas le risque.
+  static const Duration _minStormWindow = Duration(hours: 2);
+
   DayForecast._(
     this.date,
     this.hours,
@@ -57,7 +63,7 @@ class DayForecast {
   final List<HourForecast> _remaining;
 
   /// Meilleur créneau parmi [upcoming] ; null si aucune heure n'atteint 4 ou
-  /// si un orage est prévu ou l'accès interdit.
+  /// si l'accès est interdit. Un orage plafonne les heures qui l'entourent.
   final ClimbingWindow? window;
 
   /// Accès interdit ce jour-là : on ne conseille aucun créneau.
@@ -65,17 +71,17 @@ class DayForecast {
 
   bool get isGood => (window?.ccs ?? 0) >= goodScore;
 
-  /// Note du jour : la meilleure de ses heures, ou 0 si un orage est prévu.
-  double get best => storm != null
+  /// Un orage prévu ou pressenti ne laisse aucun créneau utile.
+  bool get _isLostToStorm => !isClosed && window == null && stormRisk != null;
+
+  /// Note du jour : la meilleure de ses heures, ou 0 si l'orage la condamne.
+  double get best => _isLostToStorm
       ? 0
       : upcoming.fold(0, (best, h) => math.max(best, h.score.ccs));
 
-  /// Premier orage à venir entre 7 h et 20 h : il ferme toute la journée.
-  HourForecast? get storm => _stormIn(_remaining);
-
-  static HourForecast? _stormIn(List<HourForecast> hours) => hours
-      .where((h) => h.weather.isThunderstorm && daytimeFactor(h.time) == 1)
-      .firstOrNull;
+  /// Premier orage prévu à venir.
+  HourForecast? get storm =>
+      _remaining.where((h) => h.weather.isThunderstorm).firstOrNull;
 
   /// Premier orage à venir, prévu ou pressenti.
   HourForecast? get stormRisk =>
@@ -153,8 +159,11 @@ class DayForecast {
     if (upcoming.isEmpty) return 'Journée terminée';
 
     final storm = this.storm;
-    if (storm != null) {
-      return 'Orage vers ${hourText(storm.hour)}, journée déconseillée';
+    final window = this.window;
+    final stormRisk = this.stormRisk;
+    if (_isLostToStorm) {
+      return '${storm == null ? 'Orage possible' : 'Orage'} '
+          'vers ${hourText((storm ?? stormRisk!).hour)}, journée déconseillée';
     }
 
     final parts = <String>[];
@@ -166,7 +175,6 @@ class DayForecast {
       parts.add('mouillé jusqu’à ${hourText(dry.hour)}');
     }
 
-    final window = this.window;
     if (window != null && (isGood || !startsWet)) {
       parts.add(
         '${isGood ? 'idéal' : 'moyen'} de ${hourText(window.start.hour)} '
@@ -174,8 +182,9 @@ class DayForecast {
       );
     }
 
-    final stormRisk = this.stormRisk;
-    if (stormRisk != null) {
+    if (storm != null) {
+      parts.add('orage vers ${hourText(storm.hour)}');
+    } else if (stormRisk != null) {
       parts.add('orage possible vers ${hourText(stormRisk.hour)}');
     }
     final rain = this.rain;
@@ -259,14 +268,19 @@ class SiteForecast {
     ];
     final upcoming = remaining.where(isDaylight).toList();
     final isClosed = site.isClosedOn(date);
+    final window = isClosed
+        ? null
+        : scoring.bestWindow([for (final h in upcoming) h.score], from);
+    final isTooShort =
+        window != null &&
+        window.end.difference(window.start) < DayForecast._minStormWindow &&
+        remaining.any((h) => h.weather.isThunderstorm);
     return DayForecast._(
       date,
       hours,
       upcoming,
       remaining,
-      isClosed || DayForecast._stormIn(remaining) != null
-          ? null
-          : scoring.bestWindow([for (final h in upcoming) h.score], from),
+      isTooShort ? null : window,
       isClosed: isClosed,
     );
   }

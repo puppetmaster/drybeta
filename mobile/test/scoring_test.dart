@@ -6,6 +6,7 @@ import 'package:meteogrimpe_app/models/site.dart';
 import 'package:meteogrimpe_app/services/scoring.dart';
 import 'package:meteogrimpe_app/services/scoring/ci_calculator.dart';
 import 'package:meteogrimpe_app/services/scoring/geometry_score.dart';
+import 'package:meteogrimpe_app/services/scoring/hydric_memory.dart';
 import 'package:meteogrimpe_app/services/scoring/scoring_weights.dart';
 import 'package:meteogrimpe_app/services/scoring/season_service.dart';
 import 'package:meteogrimpe_app/services/scoring/si_calculator.dart';
@@ -36,7 +37,7 @@ void main() {
         site: _site(orientations: ['nord']),
       );
 
-      expect(result.rdi, inInclusiveRange(0, 2));
+      expect(result.rdi, inInclusiveRange(0, 3));
     });
 
     test('le temps écoulé depuis la pluie compte', () {
@@ -115,6 +116,25 @@ void main() {
 
     test('pluie : 0,5', () {
       expect(score(_day(rain: {0: 1})).fi, 0.5);
+    });
+
+    test('froid, sec et au soleil : le bloc est à la fête', () {
+      final at = DateTime(2026, 1, 15, 13);
+      final day = _day(
+        noon: at,
+        temperature: 3,
+        humidity: 60,
+        directRadiation: 200,
+      );
+      final south = _site(orientations: ['sud']);
+      double note(ClimberProfile p) =>
+          score(day, site: south, profile: p, at: at).ccs;
+
+      expect(score(day, site: south, at: at).fi, greaterThan(8));
+      expect(
+        note(ClimberProfile.boulderer),
+        greaterThanOrEqualTo(note(ClimberProfile.beginner)),
+      );
     });
 
     test('à conditions égales, le granit accroche mieux que le grès', () {
@@ -324,14 +344,32 @@ void main() {
         on(1, t: 5).comfort.thermal,
         greaterThan(on(4, t: 5).comfort.thermal),
       );
-      expect(on(1, t: 5).fi, greaterThan(on(4, t: 5).fi));
+      // l'adhérence, elle, ne connaît que le rocher et l'air
+      expect(on(1, t: 5).fi, on(4, t: 5).fi);
     });
 
-    test('l’hiver pénalise davantage l’humidité', () {
+    test('l’air froid et humide coupe moins l’adhérence que l’air doux', () {
       expect(
-        on(1, t: 9, hum: 85).fi / on(1, t: 9).fi,
-        lessThan(on(4, t: 14, hum: 85).fi / on(4, t: 14).fi),
+        on(1, t: 1, hum: 80).fi / on(1, t: 1).fi,
+        greaterThan(on(4, t: 14, hum: 80).fi / on(4, t: 14).fi),
       );
+    });
+
+    test('la note ne saute pas quand la saison change', () {
+      for (final (before, after) in [
+        (DateTime(2026, 2, 28, 12), DateTime(2026, 3, 1, 12)),
+        (DateTime(2026, 5, 31, 12), DateTime(2026, 6, 1, 12)),
+        (DateTime(2026, 8, 31, 12), DateTime(2026, 9, 1, 12)),
+        (DateTime(2026, 11, 30, 12), DateTime(2026, 12, 1, 12)),
+      ]) {
+        for (final temperature in [0.0, 8.0, 25.0]) {
+          double note(DateTime at) => score(
+            _day(noon: at, temperature: temperature),
+            at: at,
+          ).ccs;
+          expect(note(after), closeTo(note(before), 0.15), reason: '$after');
+        }
+      }
     });
 
     test('l’été, l’ombre vaut mieux que le plein soleil', () {
@@ -375,7 +413,11 @@ void main() {
       );
       final even = GeometryScore(_site(orientations: ['nord', 'sud']));
 
-      expect(mostlySouth.dryingEfficiency, greaterThan(even.dryingEfficiency));
+      final noon = _day().hourly.firstWhere((h) => h.time == _noon);
+      expect(
+        mostlySouth.wallRadiation(noon),
+        greaterThan(even.wallRadiation(noon)),
+      );
     });
   });
 
@@ -389,9 +431,11 @@ void main() {
       expect(result.ccs, greaterThan(8));
     });
 
-    test('calcaire, 8 °C, 85 %, pluie hier : moins de 5', () {
+    test('calcaire, 8 °C, 85 %, ciel gris, pluie hier : moins de 5', () {
       expect(
-        score(_day(temperature: 8, humidity: 85, rain: {20: 8})).ccs,
+        score(
+          _day(temperature: 8, humidity: 85, rain: {20: 8}, directRadiation: 0),
+        ).ccs,
         lessThan(5),
       );
     });
@@ -469,6 +513,137 @@ void main() {
     });
   });
 
+  group('Autour d’un orage possible', () {
+    test('ni juste avant, ni juste après ; le matin reste ouvert', () {
+      final risky = _day(cape: 1500, probabilities: {6: 60});
+      CCSResult at(int h) => score(risky, at: _noon.add(Duration(hours: h)));
+
+      expect(at(-1).ccs, greaterThan(6));
+      for (final h in [3, 5, 6, 8, 12]) {
+        expect(at(h).ccs * 1.0, lessThanOrEqualTo(3), reason: '+$h h');
+      }
+    });
+
+    test('après un orage prévu aussi', () {
+      final result = score(
+        _day(stormAt: const [1]),
+        at: _noon.add(const Duration(hours: 4)),
+      );
+      expect(result.ccs, inInclusiveRange(0.1, 3));
+      expect(result.advice, contains('orage'));
+    });
+
+    test('un point de risque en plus ne fait pas basculer la note', () {
+      double? last;
+      for (var risk = 20.0; risk <= 70; risk++) {
+        final note = score(_day(cape: 1500, probabilities: {2: risk})).ccs;
+        if (last != null) expect((note - last).abs(), lessThan(0.8));
+        last = note;
+      }
+      expect(last, lessThanOrEqualTo(3));
+    });
+  });
+
+  group('Soleil sur la paroi', () {
+    HourlyWeather sunny(DateTime time) => HourlyWeather(
+      time: time,
+      temperature: 10,
+      humidity: 50,
+      precipitation: 0,
+      uvIndex: 3,
+      precipitationProbability: 0,
+      windSpeed: 5,
+      directRadiation: 200,
+    );
+    double wall(String face, DateTime time, {double angle = 90}) =>
+        GeometryScore(
+          _site(orientations: [face], wallAngle: angle),
+        ).wallRadiation(sunny(time));
+
+    test('bas l’hiver, il chauffe une face sud plus que le sol', () {
+      // 21 décembre à 12 h : soleil à 19° de haut, soit 200 / tan(19°)
+      expect(
+        wall('sud', DateTime(2026, 12, 21, 12)),
+        inInclusiveRange(520, 620),
+      );
+    });
+
+    test('haut l’été, il la frôle', () {
+      expect(wall('sud', DateTime(2026, 6, 21, 13)), lessThan(130));
+    });
+
+    test('dalle au soleil d’été, dévers à l’ombre', () {
+      final noon = DateTime(2026, 6, 21, 13);
+      expect(wall('sud', noon, angle: 60), greaterThan(2 * wall('sud', noon)));
+      expect(wall('sud', noon, angle: 120), 0);
+    });
+
+    test('face nord à midi : rien', () {
+      expect(wall('nord', DateTime(2026, 12, 21, 12)), 0);
+    });
+  });
+
+  group('Eau, neige et gel', () {
+    test('jamais plus vite que le soleil ne le permet', () {
+      for (final h in _day(
+        temperature: 35,
+        humidity: 10,
+        windSpeed: 60,
+        directRadiation: 900,
+      ).hourly) {
+        expect(
+          HydricMemory.hourlyDrying(h, GeometryScore(_site())),
+          lessThanOrEqualTo(1.2),
+        );
+      }
+    });
+
+    test('le calcaire suinte plus longtemps que le granit', () {
+      final day = _day(
+        rain: {for (var h = 1; h <= 60; h++) h: 1},
+        hoursAhead: 16 * 24,
+      );
+      double wait(String rock) =>
+          score(day, site: _site(rockType: rock)).drying.hoursToDry!;
+
+      expect(wait('limestone'), greaterThan(wait('granite') + 12));
+    });
+
+    test('gelé : l’eau reste, et on ne grimpe pas dessus', () {
+      final result = score(
+        _day(temperature: -4, temperatureBefore: 2, rain: {1: 3}),
+        site: _site(orientations: ['nord']),
+      );
+
+      expect(result.drying.isFrozen, isTrue);
+      expect(result.ccs, lessThanOrEqualTo(2));
+      expect(result.advice, contains('gelé'));
+    });
+
+    test('neige : elle tient au froid, puis mouille en fondant', () {
+      final snow = _day(
+        temperature: 6,
+        temperatureBefore: -5,
+        rain: {for (var h = 1; h <= 10; h++) h: 2},
+      );
+      final north = _site(orientations: ['nord']);
+
+      expect(score(snow, site: north).drying.snowMm, greaterThan(15));
+      expect(
+        score(_day(temperature: -4, rain: {30: 5})).advice,
+        contains('Neige'),
+      );
+      expect(
+        score(
+          snow,
+          site: north,
+          at: _noon.add(const Duration(hours: 5)),
+        ).drying.isWet,
+        isTrue,
+      );
+    });
+  });
+
   group('Horizon de l’alerte', () {
     for (final (hours, isAlert) in [(6, true), (7, false)]) {
       test('orage dans $hours h : ${isAlert ? 'note à 0' : 'conseil'}', () {
@@ -494,6 +669,7 @@ void main() {
       if (r.thunderstormAlert) return 0;
       var note = math.min(calc.average, calc.ceiling) - calc.rainPenalty;
       if (calc.wetCap case final cap?) note = math.min(note, cap);
+      if (calc.stormCap case final cap?) note = math.min(note, cap);
       return note.clamp(0, 10) * calc.dayFactor;
     }
 

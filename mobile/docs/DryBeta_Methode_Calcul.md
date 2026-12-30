@@ -1,6 +1,6 @@
 # DryBeta — Documentation de la méthode de calcul
 
-> Climbing Condition Score — Algorithme v2.0
+> Climbing Condition Score — Algorithme v3.0
 
 Code : `lib/services/scoring.dart` (point d'entrée) et `lib/services/scoring/` (un fichier par partie).
 
@@ -19,6 +19,8 @@ puis, dans cet ordre :
   plafond par indicateur             :  CCS ≤ indicateur + 2 × poids_de_référence / poids_du_profil
   s'il pleut (> 0,1 mm)              :  CCS − 4, et 2 au plus
   rocher mouillé (sec dans > 1 h)    :  4 au plus ; 2 au plus si séchage > 4 h
+  rocher gelé                        :  2 au plus
+  orage possible à ± quelques heures :  plafond de 10 à 3 selon le risque (partie 5)
   orage dans les 6 h                 :  CCS = 0
   heure creuse (6 h, 21 h : × 0,5 ; nuit : × 0)
 ```
@@ -53,12 +55,10 @@ Le plafond évite qu'une moyenne rattrape un critère rédhibitoire. Pour le pro
 | Poids de la sécheresse | −5 points | — | — |
 | Poids du confort | +10 points | — | — |
 | Poids de l'adhérence | — | — | +5 points |
-| Température idéale du rocher | 8 °C | 13 °C | 15 °C |
-| Écart d'humidité toléré (FI) | 30 | 35 | 35 |
 | Début de la gêne due au froid | 5 °C ressentis | 10 °C | 10 °C |
 | Pénalité du soleil par temps chaud | × 1 | × 1 | × 1,5 |
 
-Les poids sont ensuite ramenés à un total de 100 %.
+D'une saison à l'autre, ces valeurs glissent sur un mois (15 jours avant et après la date) : la note ne saute pas le 1er juin. L'adhérence ne dépend pas de la saison. Les poids sont ensuite ramenés à un total de 100 %.
 
 ### 1.3 Plusieurs orientations
 
@@ -70,21 +70,26 @@ Séchage, soleil et vent sont calculés pour chaque orientation du site, puis mo
 
 ### 2.1 L'eau, heure par heure
 
-Deux réserves sont suivies sur les 7 jours passés et toute la prévision :
+Trois réserves sont suivies sur les 21 jours passés et toute la prévision :
 
 ```
-surface(h) = min( 20 , reste(h−1) + pluie(h) )                                [mm]
-reste(h)   = max( 0 , surface(h) − séchage(h) )                               [mm]
-massif(h)  = massif(h−1) × 0,8^(1/24) + min( 5 , pluie(h) )                   [mm]
+eau(h)     = pluie(h) (0 s'il neige) + fonte(h)                                [mm]
+surface(h) = min( film_max , reste(h−1) + eau(h) × part_reçue )                [mm]
+reste(h)   = max( 0 , surface(h) − séchage(h) )                                [mm]
+massif(h)  = massif(h−1) × rétention^(1/24) + min( 5 , eau(h) )                [mm]
+neige(h)   = min( 60 , neige(h−1) − fonte(h) + précipitations si T ≤ 0,5 °C )  [mm d'eau]
+fonte(h)   = 0,17 × max( 0 , T )
 
-séchage(h) = E × K_soleil × K_orientation × K_inclination / K_rock
-E          = max( 0,05 , 0,15 × (T_air − T_rosée) × (1 + vent/10) )           [mm/h]
-K_soleil   = 0,4 + 0,6 × min( 1 , rayonnement_direct / 200 )
+séchage(h) = 0,00062 × R_paroi + 0,109 × (1 + 0,149 × vent) × déficit    borné entre 0,01 et 1,2 mm/h
+déficit    = pression de vapeur saturante(T) × (1 − HR/100)              [kPa]
 ```
 
+- Le séchage a la forme de l'équation de Penman : le premier terme est l'eau que le soleil peut évaporer, le second celle que l'air sec et le vent emportent. Vent en km/h. Le maximum correspond à environ 800 W/m².
 - L'heure h va de h à h + 1. La pluie qui y tombe la mouille tout entière ; son séchage ne compte que pour l'heure suivante.
-- **Surface** : au-delà de 20 mm, l'eau ruisselle. Elle sèche en heures.
-- **Massif** : il perd 20 % par jour ; au-delà de 5 mm/h, l'eau n'y entre pas. Au-dessus de **20 mm**, il suinte : le rocher compte comme mouillé même si sa surface est sèche.
+- **Surface** : une paroi ne retient qu'un film d'eau ; le reste ruisselle.
+- **Massif** : au-delà de 5 mm/h, l'eau n'y entre pas. Au-dessus du seuil de la roche, il suinte : le rocher compte comme mouillé même si sa surface est sèche.
+- **Neige** : elle se pose en haut et sur les vires, et mouille la paroi en fondant.
+- **Gel** : si la surface est à 0 °C ou moins, l'eau ne s'en va presque plus et la note est limitée à 2.
 - Le rocher est **sec** quand la surface garde 0,1 mm au plus et que le massif ne suinte pas. La première heure où c'est le cas donne l'heure de séchage ; une pluie prévue d'ici là la repousse.
 
 ### 2.2 La note
@@ -96,55 +101,53 @@ RDI = 2,5 × exp( −(h − 12) / 20 )   au-delà
 RDI = 0   s'il pleut, ou si le rocher ne sèche pas avant la fin des prévisions
 ```
 
-### 2.3 Roche : K_rock
+### 2.3 Roche
 
-| Roche | K_rock | Comportement | Sites typiques |
+| Roche | Film maximal | Reste du massif après un jour | Suinte au-delà de |
 |---|---|---|---|
-| Granit | 0.7 | Dense, l'eau ruisselle en surface. Sèche très rapidement. | Chamonix, Ailefroide |
-| Basalte | 0.8 | Dense. Attention : devient très glissant mouillé. | Eifel, Islande |
-| Gneiss | 1.0 | Référence neutre. Comportement intermédiaire. | Freyr, Ailefroide |
-| Calcaire | 1.3 | Poreux, nombreuses micro-fissures. Séchage lent (24–48h). | Verdon, Kalymnos |
-| **Grès** | **1.5** | **Très poreux ET fragile mouillé. Ne jamais grimper sur grès humide !** | Fontainebleau, Saxe |
+| Calcaire | 1,0 mm | 88 % | 30 mm |
+| Granit | 0,6 mm | 80 % | 25 mm |
+| Gneiss | 0,8 mm | 80 % | 25 mm |
+| Basalte | 0,7 mm | 80 % | 25 mm |
+| **Grès** (ne jamais grimper dessus humide) | 3,0 mm | 85 % | 25 mm |
 
-### 2.4 Inclinaison : K_inclination
+Ces valeurs sont des **hypothèses** : seuls des avis de terrain diront si elles sont bonnes (partie 9).
 
-```
-K_inclination = 0.5 + 1.5 × sigmoid( (angle − 90°) / 30° )
-```
+### 2.4 Inclinaison
 
-| Angle | Type | K_inclination |
-|---|---|---|
-| 0° – 60° | Dalle | ~0.50 – 0.75 |
-| 90° | Vertical | ~1.15 |
-| 120° | Déversant modéré | ~1.75 |
-| 130°+ | Déversant prononcé | ~1.90 |
+L'angle se compte depuis le sol : 90° est la verticale. Il change le soleil reçu (partie 3.1) et la part de pluie :
 
-### 2.5 Orientation : K_orientation
+| Angle | 45° | 70° (dalle) | 90° | 105° | 120° |
+|---|---|---|---|---|---|
+| Part de pluie reçue | 100 % | 80 % | 50 % | 20 % | 5 % |
 
-```
-K_orientation = 1.15 + 0.65 × cos( azimuth − 180° )
-```
+### 2.5 Orientation
 
-| Orientation | Azimut | K_orientation | Temps de séchage relatif |
-|---|---|---|---|
-| Nord | 0° | **0.50** | 3.6× plus lent que Sud |
-| Nord-Est / Nord-Ouest | 45° / 315° | 0.81 | 2.2× plus lent que Sud |
-| Est / Ouest | 90° / 270° | 1.15 | Référence |
-| Sud-Est / Sud-Ouest | 135° / 225° | 1.61 | 1.4× plus rapide que Est |
-| Sud | 180° | **1.80** | 3.6× plus rapide que Nord |
+Elle n'a plus de coefficient propre : elle agit par le soleil réellement reçu par la paroi, donc différemment selon la saison, l'heure et les nuages.
 
 ---
 
 ## 3. FI — Adhérence
 
-Distance au point idéal, en température du rocher et en humidité :
+D'abord la température du rocher, puis ce que l'humidité enlève :
 
 ```
-FI = 10 × exp( −( ((T_rocher − T_idéale) / 15)² + ((HR − 45) / écart_humidité)² ) ) × facteur_roche
+FI = température(T_rocher) × (1 − perte(HR_contact) × poids_froid) × facteur_roche
 
 condensation (T_rocher ≤ T_rosée)   :  × 0,3
 pluie                               :  FI = 0,5
 ```
+
+| T_rocher | −10° | −3° | 2° à 12° | 18° | 24° | 30° | 36° | 45° |
+|---|---|---|---|---|---|---|---|---|
+| Note de température | 4 | 7,5 | 10 | 8,8 | 6,2 | 3,5 | 1,5 | 0 |
+
+| HR_contact | 45 % | 60 % | 75 % | 85 % | 100 % |
+|---|---|---|---|---|---|
+| Perte | 0 | 12 % | 45 % | 70 % | 95 % |
+
+- **HR_contact** : moyenne entre l'humidité de l'air et celle qu'il prend à la température du rocher. Un rocher tiédi par le soleil est plus sec que l'air ; un rocher froid, plus humide.
+- **poids_froid** : 0,5 à 0 °C, 1 à partir de 8 °C (l'air froid contient peu d'eau).
 
 | Roche | Facteur d'adhérence | Demi-vie de la chaleur |
 |---|---|---|
@@ -154,14 +157,20 @@ pluie                               :  FI = 0,5
 | Calcaire | 0,95 | 2,0 h |
 | Grès | 0,90 | 1,5 h |
 
-### 3.1 Température du rocher
+### 3.1 Soleil sur la paroi et température du rocher
 
 ```
-T_rocher = T_air_lissée + min( 10 , R_paroi × 0,010 ) − refroidissement
+R_paroi = min( 1000 , rayonnement_direct / sin(hauteur) ) × cos(incidence) + rayonnement_diffus × (1 + cos(angle)) / 2
 
-R_paroi = rayonnement direct × cos(écart d'azimut soleil-paroi) × sin(hauteur du soleil), lissé
+cos(incidence) = sin(hauteur) × cos(angle) + cos(hauteur) × sin(angle) × cos(azimut du soleil − azimut de la paroi)
+                 (0 si la paroi tourne le dos au soleil)
+
+T_rocher = T_air_lissée + min( 15 , 0,3 × R_paroi_lissé / (11,2 + 1,06 × vent) ) − refroidissement
+
 refroidissement = min( 3 , (0,6 + (100 − HR)/100 + 0,8 × min(1, vent/25) + 0,3 × pluie) × (1 − min(1, R_paroi/250)) )
 ```
+
+Le rayonnement direct d'Open-Meteo est donné sur un sol plat : le diviser par le sinus de la hauteur du soleil donne la force du rayon lui-même. Une face sud verticale reçoit donc plus en décembre à midi (soleil bas, de face) qu'en juin (soleil haut, qui la frôle). L'ombre du relief et des arbres n'est pas connue.
 
 Le lissage couvre l'heure en cours et les 4 précédentes, selon la demi-vie de la roche.
 
@@ -203,18 +212,22 @@ T_ressentie = 13.12 + 0.6215×T − 11.37×V^0.16 + 0.3965×T×V^0.16
 ```
 SI = note(6 h) × 0,5 + note(12 h) × 0,3 + note(24 h) × 0,2
 
-note(période) = 10 − probabilité de pluie maximale / 10
-                2 au plus si un orage y est prévu ou pressenti
+note(période) = min( 10 − probabilité de pluie maximale / 10 , 10 − 8 × risque_orage )
+
+risque_orage  = 1 si l'orage est prévu ; sinon le plus petit de :
+                cape de 400 à 1200 J/kg  →  0 à 1
+                probabilité de pluie de 20 à 60 %  →  0 à 1
 ```
 
-- **Orage pressenti** : air très instable (`cape` ≥ 800 J/kg) et probabilité de pluie ≥ 40 %. Il baisse la note et déclenche un avertissement, plus ferme pour le profil Grande voie, mais ne met pas la note à 0.
+- **Orage pressenti** : risque ≥ 0,35. L'appli l'annonce, plus fermement pour le profil Grande voie.
+- **Autour de l'orage** : des 3 h qui précèdent aux 6 h qui suivent, la note est plafonnée, de 10 (risque 0,2) à 3 (risque 0,5 et plus). Aucun créneau n'est donc conseillé juste avant, ni après.
 - **Tendance** : probabilité moyenne de pluie des 6 h qui viennent contre les 6 suivantes. 15 points d'écart ou plus : dégradation ou amélioration, « probable » à partir de 30 points, « possible » en dessous.
-- Dans la prévision du jour, un orage prévu entre 7 h et 20 h met la journée entière à 0 (un orage déjà passé ne compte plus).
+- **Orage prévu** : note à 0 dès 6 h avant. Le matin reste ouvert s'il offre un créneau d'au moins 2 h avec cette marge ; sinon la journée est déconseillée.
 - `thunderstorm_probability` n'est pas utilisée : Open-Meteo la renvoie toujours vide en France.
 
 ### Meilleur créneau
 
-Jour par jour, du lever au coucher du soleil, arrondis à l'heure, entre 7 h et 21 h (aujourd'hui, les heures passées ne comptent plus) : les heures qui entourent la meilleure note, à une demi-note près. Aucun créneau si la meilleure note est sous 4, ou si un orage est prévu ce jour-là. La note du jour est celle de sa meilleure heure (`lib/services/site_forecast.dart`).
+Jour par jour, du lever au coucher du soleil, arrondis à l'heure, entre 7 h et 21 h (aujourd'hui, les heures passées ne comptent plus) : les heures qui entourent la meilleure note, à une demi-note près. Aucun créneau si la meilleure note est sous 4. La note du jour est celle de sa meilleure heure (`lib/services/site_forecast.dart`). Au-delà de 3 jours, l'appli écrit « à confirmer » ; au-delà de 7, « simple tendance ».
 
 ---
 
@@ -273,7 +286,7 @@ cos(azimut)    = ( sin(δ) − sin(φ)·sin(élévation) ) / ( cos(φ)·cos(él�
 
 ## 7. Données météo — Open-Meteo
 
-L'API [Open-Meteo](https://open-meteo.com) est gratuite et sans clé. L'application demande 7 jours passés et 16 à venir : pas besoin de garder l'historique de pluie sur le téléphone.
+L'API [Open-Meteo](https://open-meteo.com) est gratuite et sans clé. L'application demande 21 jours passés et 16 à venir : pas besoin de garder l'historique de pluie sur le téléphone.
 
 Open-Meteo date la pluie, son risque et le rayonnement par l'heure **qui se termine** : la valeur de 15 h couvre 14 h à 15 h. `lib/services/weather.dart` les avance d'une heure, pour que « 14 h » décrive partout ce qui se passe de 14 h à 15 h.
 
@@ -283,29 +296,37 @@ Open-Meteo date la pluie, son risque et le rayonnement par l'heure **qui se term
 | `precipitation` | Eau à la surface et dans le massif |
 | `apparent_temperature` | Confort thermique |
 | `wind_speed_10m`, `wind_direction_10m` | Séchage, confort |
-| `direct_radiation` | Séchage, température du rocher |
+| `direct_radiation`, `diffuse_radiation` | Séchage, température du rocher |
 | `cloud_cover`, `uv_index` | Soleil sur la paroi |
 | `precipitation_probability`, `weather_code`, `cape` | Stabilité, orage |
 
 ---
 
-## 8. Ce que change la version 2
+## 8. Ce que change la version 3
 
 Calcaire vertical exposé à l'est, ciel sans nuage, toutes heures identiques :
 
-| Journée | v1.1 | Débutant | Interm. | Confirmé | Bloc | Grande voie |
+| Journée | v2, Interm. | Débutant | Interm. | Confirmé | Bloc | Grande voie |
 |---|---|---|---|---|---|---|
-| Printemps, sec, 13 °C | 9,8 | 9,6 | 9,5 | 9,5 | 9,3 | 9,5 |
-| Avril, 5 °C, 45 %, vent 40 km/h | 8,1 | 7,1 | 8,1 | 8,2 | 7,7 | 8,4 |
-| Janvier, 5 °C, 70 % | 8,1 | 6,8 | 6,4 | 6,1 | 5,6 | 6,8 |
-| Juillet, 28 °C, plein soleil | 5,3 | 6,0 | 5,6 | 5,3 | 4,8 | 6,0 |
-| 8 °C, 85 %, pluie la veille | 5,4 | 4,7 | 4,3 | 4,0 | 3,5 | 4,7 |
+| Printemps, sec, 13 °C | 9,5 | 9,6 | 9,5 | 9,4 | 9,2 | 9,5 |
+| Avril, 5 °C, 45 %, vent 40 km/h | 8,1 | 7,1 | 8,1 | 9,3 | 9,2 | 8,8 |
+| Janvier, 5 °C, 70 % | 6,4 | 8,9 | 9,0 | 9,1 | 8,7 | 9,1 |
+| Juillet, 28 °C, plein soleil | 5,6 | 3,9 | 3,5 | 3,2 | 2,7 | 3,9 |
+| 8 °C, 85 %, pluie la veille | 4,3 | 6,0 | 5,6 | 5,4 | 4,8 | 6,0 |
 | 8 mm tombés il y a 2 h | 4,0 | 4,0 | 4,0 | 4,0 | 4,0 | 4,0 |
-| Averses probables (60 %) | 8,4 | 6,0 | 6,0 | 7,0 | 9,1 | 5,0 |
+| Averses probables (60 %) | 6,0 | 6,0 | 6,0 | 7,0 | 9,0 | 5,0 |
 
 ### Écarts avec la demande de refonte
 
 Voir l'en-tête de [ccs_refactor_prompt.md](ccs_refactor_prompt.md).
+
+---
+
+## 9. Ce qui reste incertain
+
+- **Les falaises** : toutes sont notées verticales, avec une exposition au vent moyenne, faute de source. « Décrire la falaise », sur la fiche, corrige l'une et l'autre sur le téléphone (dalle 70°, verticale 90°, dévers 115°).
+- **Les constantes** : films d'eau, suintement, adhérence et marges d'orage sont des choix raisonnés, pas des mesures.
+- **Le terrain tranche** : « C'était comment ? » garde sur le téléphone le ressenti, l'état du rocher et tout ce que l'appli avait calculé à cette heure. Dès 5 avis, les réglages donnent l'écart moyen ; « Copier mes avis » les sort en CSV.
 
 ---
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:meteogrimpe_app/controllers/site_controller.dart';
 import 'package:meteogrimpe_app/models/site.dart';
+import 'package:meteogrimpe_app/screens/local_weather_screen.dart';
 import 'package:meteogrimpe_app/screens/search_screen.dart';
 import 'package:meteogrimpe_app/screens/site_screen.dart';
 import 'package:meteogrimpe_app/services/site_forecast.dart';
@@ -9,6 +10,7 @@ import 'package:meteogrimpe_app/services/theme_service.dart';
 import 'package:meteogrimpe_app/theme/dry_theme.dart';
 import 'package:meteogrimpe_app/utils/format.dart';
 import 'package:meteogrimpe_app/widgets/choice_tabs.dart';
+import 'package:meteogrimpe_app/widgets/local_weather_band.dart';
 import 'package:meteogrimpe_app/widgets/rock_scene.dart';
 import 'package:meteogrimpe_app/widgets/settings_sheet.dart';
 import 'package:meteogrimpe_app/widgets/site_row.dart';
@@ -23,7 +25,7 @@ List<String> dayTabLabels(DateTime now) => [
     capitalize(shortWeekday(DateTime(now.year, now.month, now.day + d))),
 ];
 
-/// Où grimper : le meilleur favori du jour, puis les autres.
+/// La météo d'ici, puis où grimper : le meilleur favori du jour et les autres.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     required this.controller,
@@ -78,7 +80,13 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: ListView(
                         physics: const AlwaysScrollableScrollPhysics(),
                         padding: const EdgeInsets.only(bottom: 16),
-                        children: _content(day, now),
+                        children: [
+                          LocalWeatherBand(
+                            controller: _controller.here,
+                            onOpen: _openLocalWeather,
+                          ),
+                          ..._content(day, now),
+                        ],
                       ),
                     ),
                   ),
@@ -162,7 +170,7 @@ class _HomeScreenState extends State<HomeScreen> {
             : 'Au mieux : ${top.nom}',
         score: topDay == null || topDay.isClosed ? null : topDay.best,
         start: topDay?.at(topDay.startHour),
-        lines: topDay == null ? const [] : _reasons(topDay),
+        lines: topDay == null ? const [] : _reasons(topDay, day),
         state: topDay == null
             ? RockState.dry
             : RockState.of(top, topDay.at(topDay.startHour)),
@@ -226,20 +234,27 @@ class _HomeScreenState extends State<HomeScreen> {
     return best >= 4 ? 'moyen' : 'non';
   }
 
-  List<String> _reasons(DayForecast day) {
+  List<String> _reasons(DayForecast day, int ahead) {
+    final doubt = ahead > DayForecast.reliableDays
+        ? 'Dans $ahead jours : à confirmer'
+        : null;
     if (!day.isGood) {
       return [
+        ?doubt,
         for (final part in day.sentence.split(', ')) capitalize(part),
         capitalize(day.weatherSummary),
       ];
     }
     final start = day.at(day.startHour);
-    final storm = day.stormRisk;
+    final storm = day.storm ?? day.stormRisk;
     final rain = day.rain;
     return [
+      ?doubt,
       'Rocher sec, à ${start.score.rockTemperature.round()}°',
       'Vent ${start.weather.windSpeed.round()}\u00a0km/h',
-      if (storm != null) 'Orage possible vers ${hourText(storm.hour)}',
+      if (storm != null)
+        '${storm.weather.isThunderstorm ? 'Orage' : 'Orage possible'} '
+            'vers ${hourText(storm.hour)}',
       if (rain != null)
         'Pluie vers ${hourText(rain.hour)}'
       else
@@ -250,6 +265,12 @@ class _HomeScreenState extends State<HomeScreen> {
   void _openSite(Site site, int day) => Navigator.of(context).push(
     MaterialPageRoute<void>(
       builder: (_) => SiteScreen(controller: _controller, site: site, day: day),
+    ),
+  );
+
+  void _openLocalWeather() => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => LocalWeatherScreen(controller: _controller.here),
     ),
   );
 
@@ -267,6 +288,7 @@ class _HomeScreenState extends State<HomeScreen> {
     builder: (_) => SettingsSheet(
       profileService: _controller.profileService,
       themeService: widget.themeService,
+      feedback: _controller.feedback,
     ),
   );
 }

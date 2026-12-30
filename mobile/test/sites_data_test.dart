@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meteogrimpe_app/models/site.dart';
-import 'package:meteogrimpe_app/services/scoring/hydric_memory.dart';
+import 'package:meteogrimpe_app/services/scoring/fi_calculator.dart';
 
 /// Une faute dans la fiche d'un site fausse sa note sans bruit : on la refuse.
 void main() {
@@ -22,7 +22,7 @@ void main() {
       final site = Site.fromJson(s);
       expect(site.latitude, inInclusiveRange(46.1, 48.5));
       expect(site.longitude, inInclusiveRange(2.8, 7.2));
-      expect(rockWaterRetention.keys, contains(site.rockType));
+      expect(rockFrictionFactor.keys, contains(site.rockType));
       expect(site.wallOrientations, isNotEmpty);
       expect(Site.azimuths.keys, containsAll(site.wallOrientations));
       expect(const [
