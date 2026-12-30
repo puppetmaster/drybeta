@@ -161,6 +161,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ? top.nom
             : 'Au mieux : ${top.nom}',
         score: topDay == null || topDay.isClosed ? null : topDay.best,
+        start: topDay?.at(topDay.startHour),
         lines: topDay == null ? const [] : _reasons(topDay),
         state: topDay == null
             ? RockState.dry
@@ -224,14 +225,17 @@ class _HomeScreenState extends State<HomeScreen> {
 
   List<String> _reasons(DayForecast day) {
     if (!day.isGood) {
-      return [for (final part in day.sentence.split(', ')) capitalize(part)];
+      return [
+        for (final part in day.sentence.split(', ')) capitalize(part),
+        capitalize(day.weatherSummary),
+      ];
     }
     final start = day.at(day.startHour);
     final storm = day.stormRisk;
     final rain = day.rain;
     return [
       'Rocher sec, à ${start.score.rockTemperature.round()}°',
-      'Vent ${start.weather.windSpeed.round()} km/h',
+      'Vent ${start.weather.windSpeed.round()}\u00a0km/h',
       if (storm != null) 'Orage possible vers ${hourText(storm.hour)}',
       if (rain != null)
         'Pluie vers ${hourText(rain.hour)}'
@@ -272,6 +276,7 @@ class _Hero extends StatelessWidget {
     this.tabs,
     this.subtitle,
     this.score,
+    this.start,
     this.lines = const [],
     this.onTap,
   });
@@ -280,11 +285,15 @@ class _Hero extends StatelessWidget {
   final String title;
   final String? subtitle;
   final double? score;
+
+  /// L'heure dont on montre la température : le début du créneau.
+  final HourForecast? start;
   final List<String> lines;
   final RockState state;
   final VoidCallback? onTap;
 
-  static const double _wallHeight = 226;
+  /// La paroi laisse la place aux chiffres, quand il y en a.
+  double get _wallHeight => start == null ? 226 : 140;
 
   @override
   Widget build(BuildContext context) {
@@ -315,7 +324,7 @@ class _Hero extends StatelessWidget {
                   constraints: const BoxConstraints(minHeight: 300),
                   child: MergeSemantics(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 18, 24, 20),
+                      padding: const EdgeInsets.fromLTRB(24, 18, 24, 10),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -333,62 +342,61 @@ class _Hero extends StatelessWidget {
                               ),
                             ),
                           ),
-                          Padding(
-                            // la paroi occupe la droite
-                            padding: EdgeInsets.only(
-                              right:
-                                  RockScenePainter.wallWidth(_wallHeight) - 24,
+                          if (subtitle != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Text(
+                                subtitle!,
+                                style: ink(archivo(21, weight: 700, width: 88)),
+                              ),
                             ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                if (subtitle != null)
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 6),
-                                    child: Text(
-                                      subtitle!,
-                                      style: ink(
-                                        archivo(21, weight: 700, width: 88),
-                                      ),
+                          if (start case final start?)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 14),
+                              child: SizedBox(
+                                width: double.infinity,
+                                child: Wrap(
+                                  alignment: WrapAlignment.spaceBetween,
+                                  spacing: 36,
+                                  runSpacing: 10,
+                                  children: [
+                                    if (score != null)
+                                      _Figure(fr(score!), 'note sur 10'),
+                                    _Figure(
+                                      '${start.weather.temperature.round()}°',
+                                      'température à ${hourText(start.hour)}',
+                                      // en gros caractères, elle passe dessous
+                                      isAtRight:
+                                          score != null &&
+                                          !isLargeText(context),
                                     ),
-                                  ),
-                                if (score != null)
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 14),
-                                    child: Text.rich(
-                                      TextSpan(
-                                        text: fr(score!),
-                                        style: ink(
-                                          archivo(
-                                            60,
-                                            weight: 800,
-                                            width: 75,
-                                            height: 1,
-                                            spacing: -1.8,
-                                          ),
-                                        ),
-                                        children: [
-                                          TextSpan(
-                                            text: ' sur\u00a010',
-                                            style: ink(
-                                              archivo(
-                                                17,
-                                                weight: 600,
-                                                spacing: 0,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          const SizedBox(height: 12),
+                          ConstrainedBox(
+                            // les chiffres restent au-dessus de la paroi
+                            constraints: BoxConstraints(
+                              minHeight: start == null ? 0 : _wallHeight - 10,
+                            ),
+                            child: Padding(
+                              // la paroi occupe la droite
+                              padding: EdgeInsets.only(
+                                right:
+                                    RockScenePainter.wallWidth(_wallHeight) -
+                                    24,
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  for (final line in lines)
+                                    Text(
+                                      line,
+                                      style: ink(archivo(15, height: 1.35)),
                                     ),
-                                  ),
-                                const SizedBox(height: 10),
-                                for (final line in lines)
-                                  Text(
-                                    line,
-                                    style: ink(archivo(15, height: 1.35)),
-                                  ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         ],
@@ -401,6 +409,39 @@ class _Hero extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Un grand chiffre et ce qu'il mesure.
+class _Figure extends StatelessWidget {
+  const _Figure(this.value, this.label, {this.isAtRight = false});
+
+  final String value;
+  final String label;
+  final bool isAtRight;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = context.dry.ink;
+    return Column(
+      crossAxisAlignment: isAtRight
+          ? CrossAxisAlignment.end
+          : CrossAxisAlignment.start,
+      children: [
+        Text(
+          value,
+          style: archivo(
+            60,
+            weight: 800,
+            width: 75,
+            height: 1,
+            spacing: -1.8,
+            color: color,
+          ),
+        ),
+        Text(label, style: archivo(15, weight: 600, color: color)),
+      ],
     );
   }
 }

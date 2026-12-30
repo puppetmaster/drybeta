@@ -127,6 +127,21 @@ class DayForecast {
   double get tempMax =>
       hours.map((h) => h.weather.temperature).reduce(math.max);
 
+  /// Le temps de la journée de grimpe : « 2° à 14°, vent 12 km/h, pluie 3 mm ».
+  String get weatherSummary {
+    final day = climbing.isEmpty ? hours : climbing;
+    final temperatures = day.map((h) => h.weather.temperature);
+    final low = temperatures.reduce(math.min).round();
+    final high = temperatures.reduce(math.max).round();
+    final wind = day.map((h) => h.weather.windSpeed).reduce(math.max).round();
+    final rain = day.fold(0.0, (sum, h) => sum + h.weather.precipitation);
+    return [
+      low == high ? '$high°' : '$low° à $high°',
+      'vent $wind\u00a0km/h',
+      if (rain >= 0.1) 'pluie ${fr(rain)}\u00a0mm',
+    ].join(', ');
+  }
+
   /// Heures de rocher sec entre 7 h et 20 h.
   int get dryHours => hours
       .where((h) => h.hour >= 7 && h.hour <= 20 && !h.isWet && !h.isRaining)

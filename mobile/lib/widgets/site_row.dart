@@ -96,6 +96,11 @@ class SiteRow extends StatelessWidget {
                           child: Text(text, style: archivo(15)),
                         ),
                       if (day != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          day.weatherSummary,
+                          style: archivo(15, color: c.soft),
+                        ),
                         const SizedBox(height: 8),
                         DayBar(day: day),
                       ],
